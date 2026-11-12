@@ -113,8 +113,13 @@ Item {
 
   function badgeCountFor(item) {
     if (!root.preferences.showNotificationBadges) return 0
+    var entries = root.launcher ? root.launcher.launcherEntries : null
     var counts = root.launcher ? root.launcher.notificationCounts : null
-    return DockModel.notificationCountFor(counts, item)
+    return DockModel.badgeCountFor(entries, counts, item)
+  }
+
+  function progressFor(item) {
+    return DockModel.progressFor(root.launcher ? root.launcher.launcherEntries : null, item)
   }
 
   function acknowledgeNotifications(item) {
@@ -1686,6 +1691,7 @@ Item {
             dragVisualX: root.draggingPinnedIndex === index ? root.dragVisualX : 0
             dragVisualY: root.draggingPinnedIndex === index ? root.dragVisualY : 0
             badgeCount: root.badgeCountFor(modelData)
+            progress: root.progressFor(modelData)
             targetScale: (Array.isArray(root.pinnedScales) && index < root.pinnedScales.length) ? root.pinnedScales[index] : 1.0
             targetOffsetX: (Array.isArray(root.pinnedOffsets) && index < root.pinnedOffsets.length) ? root.pinnedOffsets[index] : 0
 
@@ -1774,6 +1780,7 @@ Item {
             magnificationDuration: root.magnificationDuration
             reduceMotion: root.reduceMotion
             badgeCount: root.badgeCountFor(modelData)
+            progress: root.progressFor(modelData)
             targetScale: (Array.isArray(root.unpinnedScales) && index < root.unpinnedScales.length) ? root.unpinnedScales[index] : 1.0
             targetOffsetX: (Array.isArray(root.unpinnedOffsets) && index < root.unpinnedOffsets.length) ? root.unpinnedOffsets[index] : 0
 

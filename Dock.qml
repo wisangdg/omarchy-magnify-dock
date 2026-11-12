@@ -148,6 +148,38 @@ Item {
     onTriggered: if (!notificationWatch.running) notificationWatch.running = true
   }
 
+  // Badge counts and progress that apps publish themselves over the Unity
+  // LauncherEntry D-Bus API, keyed by desktop id.
+  property var launcherEntries: ({})
+  readonly property string launcherEntryScript: Quickshell.env("HOME") + "/.config/omarchy/plugins/wdg.dock/dock-launcher-entry.py"
+
+  Process {
+    id: launcherEntryWatch
+    // The system interpreter carries PyGObject; a version-managed python3
+    // earlier on PATH usually does not.
+    command: ["/usr/bin/python3", root.launcherEntryScript, "watch"]
+    running: true
+    stdout: SplitParser {
+      onRead: function(line) {
+        try {
+          var data = JSON.parse(line)
+          if (data && data.entries && typeof data.entries === "object") root.launcherEntries = data.entries
+        } catch (e) {}
+      }
+    }
+    // Exit code 3 means PyGObject is missing; retrying cannot fix that.
+    onExited: function(exitCode) {
+      root.launcherEntries = ({})
+      if (exitCode !== 3) launcherEntryWatchRestart.restart()
+    }
+  }
+
+  Timer {
+    id: launcherEntryWatchRestart
+    interval: 5000
+    onTriggered: if (!launcherEntryWatch.running) launcherEntryWatch.running = true
+  }
+
   // Trash state for the empty/full icon, shared by every output-local dock.
   // gio reads the trash through the same GLib/GVfs backend the file manager
   // and Empty Trash use. `gio monitor` emits a line per trash change, so the
@@ -204,10 +236,19 @@ Item {
   // Maps an icon name to a file on disk (e.g. "microsoft-edge" ->
   // ".../hicolor/128x128/apps/microsoft-edge.png"). Registered before Qt's
   // themed lookup in DockModel.resolveIcon, so an icon that Qt's startup-time
-  // theme listing never saw still resolves. SVGs are listed before PNGs so the
-  // first hit per name is the scalable one. Scanned once for all monitors.
+  // theme listing never saw still resolves. Scanned once for all monitors.
   property var iconIndex: ({})
   property var pendingIconIndex: ({})
+  property var pendingIconRank: ({})
+
+  // The first SVG per name wins (themes are scanned before hicolor). Among
+  // bitmaps the largest wins: hicolor lists 16x16 before 256x256, and the first
+  // hit used to leave apps like Steam upscaled from 16 px and blurry.
+  function iconRank(path) {
+    if (/\.svg$/i.test(path)) return 1000000
+    var size = /\/(\d+)x\d+(?:@(\d+)x?)?\//.exec(path)
+    return size ? Number(size[1]) * Number(size[2] || 1) : 1
+  }
 
   function indexIconLine(line) {
     var value = String(line || "").trim()
@@ -216,8 +257,12 @@ Item {
     var file = slash >= 0 ? value.slice(slash + 1) : value
     var dot = file.lastIndexOf(".")
     var name = dot > 0 ? file.slice(0, dot) : file
-    if (name.length > 0 && root.pendingIconIndex[name] === undefined)
-      root.pendingIconIndex[name] = value
+    if (name.length === 0) return
+    var rank = root.iconRank(value)
+    var current = root.pendingIconRank[name]
+    if (current !== undefined && rank <= current) return
+    root.pendingIconIndex[name] = value
+    root.pendingIconRank[name] = rank
   }
 
   Process {
@@ -234,7 +279,10 @@ Item {
       "done"
     ]
     stdout: SplitParser { onRead: function(line) { root.indexIconLine(line) } }
-    onStarted: root.pendingIconIndex = ({})
+    onStarted: {
+      root.pendingIconIndex = ({})
+      root.pendingIconRank = ({})
+    }
     // Publishing the finished index makes every dock rebuild, so items that
     // fell back to the generic gear during the scan pick up their real icon.
     onExited: root.iconIndex = root.pendingIconIndex

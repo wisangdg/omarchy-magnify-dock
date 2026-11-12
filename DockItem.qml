@@ -23,6 +23,8 @@ Item {
   property bool reduceMotion: false
   property bool isLaunching: false
   property int badgeCount: 0
+  // 0..1 while the app reports progress over LauncherEntry, -1 otherwise.
+  property real progress: -1
   property real bounceY: 0
   property real pressScale: (mouseArea.pressed && !root.isBeingDragged) ? 0.94 : 1.0
 
@@ -311,6 +313,42 @@ Item {
         if (mouse.button === Qt.MiddleButton) {
           if (root.isRunning) root.closeRequested(root.itemData)
           else root.pinToggleRequested(root.itemData)
+        }
+      }
+    }
+
+    // macOS-style progress bar across the lower part of the icon, inside the
+    // icon box so it magnifies with the wave.
+    Rectangle {
+      id: progressTrack
+      objectName: "progressBar"
+      visible: opacity > 0.01
+      opacity: root.progress >= 0 ? 1 : 0
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.bottom: parent.bottom
+      anchors.bottomMargin: Math.round(parent.height * 0.08)
+      width: Math.round(parent.width * 0.8)
+      height: Math.max(4, Math.round(parent.height * 0.14))
+      radius: height / 2
+      color: Util.alpha("#000000", 0.55)
+      border.color: Util.alpha("#ffffff", 0.35)
+      border.width: 1
+
+      Behavior on opacity {
+        NumberAnimation { duration: root.reduceMotion ? 0 : 140; easing.type: Easing.OutCubic }
+      }
+
+      Rectangle {
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.margins: 1
+        width: Math.max(height, (parent.width - 2) * Math.max(0, root.progress))
+        radius: height / 2
+        color: "#ffffff"
+
+        Behavior on width {
+          NumberAnimation { duration: root.reduceMotion ? 0 : 160; easing.type: Easing.OutCubic }
         }
       }
     }

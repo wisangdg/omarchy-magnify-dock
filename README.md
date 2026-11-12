@@ -35,7 +35,7 @@ Every animation runs at your monitor's native refresh rate (144Hz, 180Hz, 200Hz+
 * 🔀 **Fluid Drag-and-Drop Reordering** — Long-click and drag pinned apps along the rail to reorder your favorites. Neighboring icons smoothly part ways in real time, settling with cubic easing upon release.
 * 💡 **Live Running Indicators** — Unobtrusive running dots beneath open applications with real-time active window focus synchronization via Hyprland & Wayland `ToplevelManager`.
 * 🖼️ **Window Preview Thumbnails** — Hover a running app to see each window's title, workspace label, and a static thumbnail captured from the compositor via `hyprland-toplevel-export-v1` (falls back to a glyph where unsupported).
-* 🔔 **Unread Notification Badges** — Per-app badges mirror the Omarchy notification history. Opening an app from the dock clears its badge, macOS-style.
+* 🔔 **Unread Badges & Progress Bars** — Apps that publish their state over the Unity `LauncherEntry` D-Bus API (Telegram, Thunderbird, and others) show their own unread count and a progress bar across the icon. Other apps fall back to badges mirrored from the Omarchy notification history; opening an app from the dock clears that badge, macOS-style.
 * ⏱️ **Intelligent Auto-Hide & Edge Reveal** — Keep the dock persistently visible with exclusive tiling space, or enable smooth edge-reveal auto-hide that glides into view when your pointer approaches the bottom edge.
 * 🖱️ **Right-Click Context Menu** — Right-click any icon to bring windows to front, pin/unpin favorites ("Keep in Dock"), close active windows, or toggle dock preferences on the fly.
 * 🗑️ **macOS Trash, Empty and Full** — The Trash holds the last slot of the dock behind its own divider, staying fixed as the app icons magnify, and swaps between the empty basket and the overflowing one as the desktop trash fills and empties. Its icon is macOS-style artwork bundled with the plugin (`assets/trash-empty.svg`, `assets/trash-full.svg`), so it matches the real Dock regardless of the active icon theme and only falls back to the themed `user-trash` names if an asset is missing. Left-click opens the trash in the default file manager; right-click offers **Empty Trash** (greyed out while empty), which asks for confirmation before erasing, exactly like macOS.
@@ -70,6 +70,7 @@ omarchy plugin remove wdg.dock --yes
 - **Hyprland** (`hyprctl`) — window tracking, focus, close, and descendant PID lookup.
 - **GLib `gio`** — reads the trash state for the empty/full icon and runs **Empty Trash**. The same backend the file manager uses, so the dock agrees with it.
 - **PipeWire or PulseAudio** (`pactl`) and **Python 3** — used by `dock-audio.py` for the per-application "Mute Audio" action. Mute state is stored in `~/.config/omarchy/dock-muted-apps.json`.
+- **PyGObject** (`python-gobject`, for the system `/usr/bin/python3`) — `dock-launcher-entry.py` listens for `com.canonical.Unity.LauncherEntry` signals. Without it the dock still runs and badges come from notifications only.
 - **notify-send** (optional) — desktop notification when an app is muted or restored.
 
 ---
@@ -157,9 +158,16 @@ captured from the compositor (`hyprland-toplevel-export-v1`); where that protoco
 is unavailable the row falls back to an icon. Thumbnails and badges can each be
 turned off in **Dock Settings** (`showWindowPreviews`, `showNotificationBadges`).
 
-Notification badges count Omarchy notifications since the app was last opened
-from the dock (or otherwise acknowledged) — they are not the application's own
-unread count. Marked-as-seen state is stored in
+When an app sends a count over `com.canonical.Unity.LauncherEntry`, its badge
+shows that count, which is the application's own unread number, and hides when
+the app hides it. A progress value it sends draws a bar across the icon. Its
+state is dropped when the app leaves the session bus. Whether an app sends
+these signals is up to the app: some Chromium and Electron builds only do so
+under desktops they recognise.
+
+For other apps, notification badges count Omarchy notifications since the app
+was last opened from the dock (or otherwise acknowledged) — they are not the
+application's own unread count. Marked-as-seen state is stored in
 `~/.config/omarchy/dock-notifications-seen.json`.
 
 ---

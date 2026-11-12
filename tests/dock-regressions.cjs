@@ -195,6 +195,32 @@ assert.ok(sharedQml.includes('command: ["gio", "monitor", "trash:///"]')
   "one shared watcher drives the trash probe instead of a poll per monitor");
 assert.ok(!qml.includes("iconIndexScan") && sharedQml.includes("id: iconIndexScan"),
   "the icon directories are scanned once, not once per monitor");
+{
+  const iconRoot = { pendingIconIndex: {}, pendingIconRank: {} };
+  // Each function body ends at its first closing brace at function indent.
+  const sharedFunction = (name, parameters) => {
+    const body = sharedQml.split(`  function ${name}(`)[1].split("\n  }\n")[0];
+    return new Function("root", "DockModel", ...parameters, body.slice(body.indexOf("{") + 1));
+  };
+  iconRoot.iconRank = sharedFunction("iconRank", ["path"]).bind(null, iconRoot, model);
+  const indexLine = sharedFunction("indexIconLine", ["line"]);
+  for (const line of [
+    "/usr/share/icons/Papirus/apps/firefox.svg",
+    "/usr/share/icons/hicolor/scalable/apps/firefox.svg",
+    "/usr/share/icons/hicolor/16x16/apps/steam.png",
+    "/usr/share/icons/hicolor/256x256/apps/steam.png",
+    "/usr/share/icons/hicolor/32x32/apps/steam.png",
+    "/usr/share/icons/hicolor/64x64@2/apps/game.png",
+    "/usr/share/icons/hicolor/96x96/apps/game.png",
+    "/usr/share/pixmaps/game.png",
+  ]) indexLine(iconRoot, model, line);
+  assert.equal(iconRoot.pendingIconIndex.firefox, "/usr/share/icons/Papirus/apps/firefox.svg",
+    "the first SVG keeps theme precedence");
+  assert.equal(iconRoot.pendingIconIndex.steam, "/usr/share/icons/hicolor/256x256/apps/steam.png",
+    "the largest bitmap wins over the first one listed");
+  assert.equal(iconRoot.pendingIconIndex.game, "/usr/share/icons/hicolor/64x64@2/apps/game.png",
+    "HiDPI directories count their scale");
+}
 assert.ok(qml.includes('Quickshell.execDetached(["gio", "trash", "--empty"])'),
   "Empty Trash uses the argv form and never a shell string");
 assert.ok(qml.includes('Quickshell.execDetached(["gio", "open", "trash:///"])'),
@@ -613,6 +639,28 @@ assert.deepEqual(Array.from(model.notificationKeysForItem(notifCounts, { name: "
 assert.equal(model.notificationCountFor(null, { name: "Thunderbird" }), 0);
 assert.equal(model.notificationCountFor(notifCounts, null), 0);
 
+// Counts an app publishes over LauncherEntry replace the notification-history
+// guess; progress-only reporters keep it.
+const telegram = { name: "Telegram", id: "org.telegram.desktop", desktopEntry: { id: "org.telegram.desktop" } };
+const thunderbird = { name: "Thunderbird", id: "org.mozilla.Thunderbird" };
+const launcherEntries = {
+  "org.telegram.desktop": { count: 12, countVisible: true, hasCount: true, progress: 0.25, progressVisible: true },
+  "org.mozilla.Thunderbird": { count: 9, countVisible: false, hasCount: true, progress: 0, progressVisible: false },
+  "espanso": { count: 0, countVisible: false, hasCount: false, progress: 0.5, progressVisible: true },
+};
+assert.equal(model.badgeCountFor(launcherEntries, notifCounts, telegram), 12, "a published count wins");
+assert.equal(model.badgeCountFor(launcherEntries, notifCounts, thunderbird), 0,
+  "a hidden published count means nothing unread, not a fallback to notification history");
+assert.equal(model.badgeCountFor(launcherEntries, notifCounts, { name: "Espanso", id: "espanso" }), 4,
+  "a progress-only reporter keeps its notification badge");
+assert.equal(model.badgeCountFor(null, notifCounts, thunderbird), 3, "no LauncherEntry state falls back to notifications");
+assert.equal(model.progressFor(launcherEntries, telegram), 0.25);
+assert.equal(model.progressFor(launcherEntries, thunderbird), -1, "hidden progress reads as no progress");
+assert.equal(model.progressFor(launcherEntries, { id: "dev.zed.Zed" }), -1);
+assert.equal(model.launcherEntryFor(launcherEntries, null), null);
+const launcherEntryTest = spawnSync("/usr/bin/python3", [path.join(directory, "tests", "test_dock_launcher_entry.py")], { encoding: "utf8" });
+assert.equal(launcherEntryTest.status, 0, launcherEntryTest.stdout + launcherEntryTest.stderr);
+
 // dock-notifications.py counts only what arrived after each app's seen mark.
 const notifScript = path.join(directory, "dock-notifications.py");
 const notifState = fs.mkdtempSync(path.join(os.tmpdir(), "dock-notif-"));
@@ -732,6 +780,10 @@ assert.equal(testState.reserveSpace, false, "toggling autoHide on must turn rese
 const dockInstanceQml = fs.readFileSync(path.join(directory, "DockInstance.qml"), "utf8");
 assert.match(dockInstanceQml, /exclusiveZone:\s*\(root\.reserveSpace && !root\.autoHide\)\s*\?\s*\(root\.capsuleHeight \+ 10\)\s*:\s*0/);
 console.log("PASS: reserve screen space and auto-hide coordination verified.");
+
+
+
+
 
 // Every Text whose content is not a plain string literal must render as
 // PlainText; AutoText would let window titles or app names inject <img> tags

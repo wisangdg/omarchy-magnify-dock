@@ -47,6 +47,33 @@ function notificationCountFor(counts, item) {
   return total;
 }
 
+// LauncherEntry state is keyed by the desktop id the app announces
+// ("org.telegram.desktop"). Match it against the item's id and desktop entry.
+function launcherEntryFor(entries, item) {
+  if (!entries || !item) return null;
+  var entryId = item.desktopEntry && item.desktopEntry.id ? item.desktopEntry.id : "";
+  for (var app in entries) {
+    if (!Object.prototype.hasOwnProperty.call(entries, app) || !app) continue;
+    if (matchApp(app, item.id) || matchApp(app, entryId)) return entries[app];
+  }
+  return null;
+}
+
+// An app that publishes its own count knows its unread state better than the
+// notification history does. Once it reports, hiding its count means "nothing
+// unread", so the notification history must not bring the badge back.
+function badgeCountFor(entries, counts, item) {
+  var entry = launcherEntryFor(entries, item);
+  if (entry && entry.hasCount) return entry.countVisible ? Math.max(0, Number(entry.count) || 0) : 0;
+  return notificationCountFor(counts, item);
+}
+
+function progressFor(entries, item) {
+  var entry = launcherEntryFor(entries, item);
+  if (!entry || !entry.progressVisible) return -1;
+  return Math.max(0, Math.min(1, Number(entry.progress) || 0));
+}
+
 function windowMetadata(win, metadata) {
   if (!win || !metadata) return null;
   var list = toArray(metadata);
