@@ -3,6 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Hyprland
+import Quickshell.Wayland
 import qs.Commons
 import "DockModel.js" as DockModel
 
@@ -21,6 +23,58 @@ Item {
   property var notificationSeen: ({})
   readonly property string notificationSeenPath: Quickshell.env("HOME") + "/.config/omarchy/dock-notifications-seen.json"
   readonly property string notificationScript: Quickshell.env("HOME") + "/.config/omarchy/plugins/wdg.dock/dock-notifications.py"
+
+  // Keyboard search (tap Super). Only the dock on the focused monitor opens it;
+  // the name of that monitor is the whole shared state.
+  property string searchScreen: ""
+
+  function toggleSearch() {
+    if (root.searchScreen !== "") {
+      root.searchScreen = ""
+      return
+    }
+    var monitor = Hyprland.focusedMonitor
+    root.searchScreen = monitor ? String(monitor.name) : (Quickshell.screens.length ? Quickshell.screens[0].name : "")
+  }
+
+  function closeSearch() { root.searchScreen = "" }
+
+  // Hyprland global shortcut "wdg:dock-search"; bound in ~/.config/hypr/bindings.lua.
+  GlobalShortcut {
+    appid: "wdg"
+    name: "dock-search"
+    description: "Toggle the dock app search"
+    onPressed: root.toggleSearch()
+  }
+
+  // `omarchy-shell wdgdock search` for scripts and testing.
+  IpcHandler {
+    target: "wdgdock"
+    function search(): void { root.toggleSearch() }
+    function close(): void { root.closeSearch() }
+  }
+
+  // Most recently focused windows first, shared by every monitor's dock.
+  property var focusHistory: []
+
+  function recordFocus() {
+    var top = ToplevelManager.activeToplevel
+    if (!top) return
+    var next = [top]
+    var live = DockModel.toArray(ToplevelManager.toplevels.values)
+    for (var i = 0; i < root.focusHistory.length && next.length < 64; i++) {
+      var win = root.focusHistory[i]
+      if (win && win !== top && live.indexOf(win) !== -1) next.push(win)
+    }
+    root.focusHistory = next
+  }
+
+  Connections {
+    target: ToplevelManager
+    function onActiveToplevelChanged() { root.recordFocus() }
+  }
+
+  Component.onCompleted: root.recordFocus()
 
   function requestLaunch(launchId, appName, existingWindows, command) {
     var key = "$" + launchId

@@ -10,6 +10,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "DockModel.js" as DockModel
+import "DockSearch.js" as DockSearch
 
 Item {
   id: root
@@ -75,7 +76,133 @@ Item {
   readonly property var activeWorkspace: root.hyprMonitor ? root.hyprMonitor.activeWorkspace : null
   property var forceCloseTarget: null
   property bool emptyTrashConfirmOpen: false
-  readonly property bool popupOpen: root.contextMenuOpen || root.pickerOpen || root.settingsOpen || root.forceCloseTarget !== null || root.emptyTrashConfirmOpen
+  readonly property bool popupOpen: root.contextMenuOpen || root.pickerOpen || root.settingsOpen || root.forceCloseTarget !== null || root.emptyTrashConfirmOpen || root.searchOpen
+
+  // Keyboard search (tap Super). Dock.qml owns which monitor has it open.
+  readonly property bool searchOpen: !!root.launcher && !!root.dockScreen
+    && root.launcher.searchScreen === root.dockScreen.name
+  property string searchQuery: ""
+  property var searchItems: []
+  property var searchResults: []
+  property int searchIndex: 0
+  property var searchMatchKeys: ({})
+  readonly property bool searchDimming: root.searchOpen && root.searchQuery.trim() !== ""
+
+  onSearchOpenChanged: {
+    root.searchQuery = ""
+    root.searchIndex = 0
+    searchInput.clear()
+    if (root.searchOpen) {
+      root.closeContextMenu()
+      root.closePicker()
+      root.clearTooltip()
+      root.settingsOpen = false
+      root.buildSearchItems()
+      root.refreshSearch(false)
+      root.revealDock()
+    } else {
+      root.searchResults = []
+      root.searchMatchKeys = ({})
+      root.updateMagnification()
+      root.scheduleDockHide()
+    }
+  }
+
+  function closeSearch() {
+    if (root.launcher) root.launcher.closeSearch()
+  }
+
+  // Search covers every window, whatever the dock's window scope shows.
+  function buildSearchItems() {
+    var all = []
+    try { all = ToplevelManager.toplevels.values } catch (e) {}
+    var data = DockModel.buildDockItems(all, DesktopEntries, root.iconLibrary, Quickshell,
+      root.customPinnedApps, root.windowMetadata)
+    root.searchItems = data.pinned.concat(data.unpinned)
+  }
+
+  function searchLocation(win) {
+    var info = DockModel.windowMetadata(win, root.windowMetadata)
+    return info && info.workspaceName ? "Workspace " + info.workspaceName : ""
+  }
+
+  // keepSelection: the list changed under the user (a retitle, a new window),
+  // so stay on the same result instead of jumping back to the top.
+  function refreshSearch(keepSelection) {
+    var previous = keepSelection ? root.searchResults[root.searchIndex] : null
+    var results = DockSearch.buildResults({
+      query: root.searchQuery,
+      items: root.searchItems,
+      mru: root.launcher ? root.launcher.focusHistory : [],
+      entries: DockModel.toArray(DesktopEntries.applications.values),
+      locationFor: root.searchLocation
+    })
+    for (var i = 0; i < results.length; i++) {
+      if (results[i].kind === "entry") {
+        results[i].icon = DockModel.resolveIcon(results[i].icon, root.iconLibrary, Quickshell, [results[i].entry.id])
+      }
+    }
+    var index = 0
+    if (previous) {
+      for (var j = 0; j < results.length; j++) {
+        var r = results[j]
+        if (r.kind === previous.kind && r.window === previous.window
+            && r.key === previous.key && r.entry === previous.entry) { index = j; break }
+      }
+    }
+    root.searchResults = results
+    root.searchMatchKeys = DockSearch.matchedKeys(results)
+    root.searchIndex = index
+    root.updateMagnification()
+  }
+
+  function moveSearch(delta) {
+    var count = root.searchResults.length
+    if (count === 0) return
+    root.searchIndex = (root.searchIndex + delta + count) % count
+    root.updateMagnification()
+  }
+
+  function activateSearch(index, newInstance) {
+    var result = index >= 0 ? root.searchResults[index] : null
+    root.closeSearch()
+    if (!result) {
+      Util.execDetached("omarchy-menu toggle apps")
+      return
+    }
+    var item = result.item || {
+      id: result.entry.id, name: result.name, desktopEntry: result.entry,
+      isPinned: false, isRunning: false, windows: []
+    }
+    if (newInstance) {
+      var launchId = DockModel.resolveLaunchId(item, DesktopEntries)
+      if (!launchId || !root.launcher) return
+      var entry = item.desktopEntry || DockModel.findDesktopEntry(DesktopEntries, launchId)
+      root.launcher.requestLaunch(launchId, item.name || launchId,
+        DockModel.toArray(item.windows).slice(), DockModel.launchCommand(launchId, entry))
+      return
+    }
+    root.acknowledgeNotifications(item)
+    if (result.window) DockModel.activateWindow(result.window, Hyprland)
+    else DockModel.handleItemClick(item, Util, root.appLibrary, DesktopEntries, root.launcher, Hyprland)
+  }
+
+  // Resting X of the selected result's dock icon, or -1 when it has none here.
+  function searchCursorX() {
+    if (!root.searchOpen) return -1
+    var result = root.searchResults[root.searchIndex]
+    var geo = root.baselineGeometry
+    if (!result || !result.key || !geo) return -1
+    var pinned = root.dockData.pinned || []
+    for (var i = 0; i < pinned.length; i++) {
+      if (pinned[i].key === result.key) return i < geo.pinned.length ? geo.pinned[i] : -1
+    }
+    var unpinned = root.dockData.unpinned || []
+    for (var j = 0; j < unpinned.length; j++) {
+      if (unpinned[j].key === result.key) return j < geo.unpinned.length ? geo.unpinned[j] : -1
+    }
+    return -1
+  }
 
   function requestForceClose(item) {
     root.forceCloseTarget = DockModel.forceCloseTarget(item, Hyprland)
@@ -618,6 +745,10 @@ Item {
     )
     root.dockData = data
     if (root.pickerOpen) root.refreshPicker()
+    if (root.searchOpen) {
+      root.buildSearchItems()
+      root.refreshSearch(true)
+    }
 
     var pCount = data.pinned ? data.pinned.length : 0
     var uCount = data.unpinned ? data.unpinned.length : 0
@@ -799,7 +930,9 @@ Item {
 
   function updateMagnification() {
     if (root.draggingPinnedIndex >= 0) return
-    if (!root.isDockHovered || root.hoverCursorX < 0) {
+    var pointerActive = root.isDockHovered && root.hoverCursorX >= 0
+    var searchX = pointerActive ? -1 : root.searchCursorX()
+    if (!pointerActive && searchX < 0) {
       root.launcherScale = 1.0
       root.launcherOffsetX = 0
       root.pinnedScales = []
@@ -817,7 +950,7 @@ Item {
 
     // Capsule width and item slots stay fixed, so pointer coordinates already
     // map to the invariant resting geometry without feedback compensation.
-    var baseCursorX = root.hoverCursorX
+    var baseCursorX = pointerActive ? root.hoverCursorX : searchX
 
     // Applications launcher scale
     root.launcherScale = DockModel.scaleFromDistance(
@@ -1679,6 +1812,7 @@ Item {
             required property int index
 
             itemData: modelData
+            opacity: root.searchDimming && !root.searchMatchKeys[modelData.key] ? 0.3 : 1.0
             isLaunching: !!(root.launcher && root.launcher.pendingLaunches["$" + DockModel.resolveLaunchId(modelData, DesktopEntries)])
             itemIndex: index
             baseSize: root.baseIconSize
@@ -1697,6 +1831,7 @@ Item {
 
             onClicked: function(item) {
               root.dismissAppPopups()
+              if (root.searchOpen) root.closeSearch()
               root.acknowledgeNotifications(item)
               DockModel.handleItemClick(item, Util, root.appLibrary, DesktopEntries, root.launcher, Hyprland)
             }
@@ -1772,6 +1907,7 @@ Item {
             required property int index
 
             itemData: modelData
+            opacity: root.searchDimming && !root.searchMatchKeys[modelData.key] ? 0.3 : 1.0
             isLaunching: !!(root.launcher && root.launcher.pendingLaunches["$" + DockModel.resolveLaunchId(modelData, DesktopEntries)])
             itemIndex: (root.dockData.pinned ? root.dockData.pinned.length : 0) + index
             baseSize: root.baseIconSize
@@ -1786,6 +1922,7 @@ Item {
 
             onClicked: function(item) {
               root.dismissAppPopups()
+              if (root.searchOpen) root.closeSearch()
               root.acknowledgeNotifications(item)
               DockModel.handleItemClick(item, Util, root.appLibrary, DesktopEntries, root.launcher, Hyprland)
             }
@@ -1845,6 +1982,7 @@ Item {
         // and no drag handle (isPinned is false, so DockItem never starts one).
         DockItem {
           itemData: root.trashItem
+          opacity: root.searchDimming ? 0.3 : 1.0
           baseSize: root.baseIconSize
           iconSize: root.iconPixelSize
           isDockHovered: root.isDockHovered
@@ -1872,6 +2010,106 @@ Item {
       }
 
       }
+    }
+  }
+
+  // Search overlay: transparent and full screen on the focused monitor. It owns
+  // keyboard focus while open; a click anywhere except the card or the dock
+  // closes it.
+  OverlayWindow {
+    id: searchOverlay
+    shown: root.searchOpen
+    WlrLayershell.namespace: "omarchy-dock-search"
+    onVisibleChanged: if (visible) Qt.callLater(function() { searchInput.forceActiveFocus() })
+
+    // The dock stays clickable through a hole in the overlay's input region.
+    Item { id: searchOverlayInput; anchors.fill: parent }
+    Item {
+      id: searchDockHole
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.bottom: parent.bottom
+      width: dockHitArea.width
+      height: dockHitArea.height
+    }
+    mask: Region {
+      item: searchOverlayInput
+      Region { item: searchDockHole; intersection: Intersection.Subtract }
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      acceptedButtons: Qt.AllButtons
+      onClicked: root.closeSearch()
+    }
+
+    // The card only mirrors the query; this invisible input does the typing.
+    TextInput {
+      id: searchInput
+      width: 1
+      height: 1
+      opacity: 0
+      focus: true
+      onTextEdited: {
+        root.searchQuery = text
+        root.refreshSearch(false)
+      }
+      Keys.onPressed: function(event) {
+        var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+        var shift = (event.modifiers & Qt.ShiftModifier) !== 0
+        switch (event.key) {
+        case Qt.Key_Escape:
+          if (searchInput.text.length > 0) {
+            searchInput.clear()
+            root.searchQuery = ""
+            root.refreshSearch(false)
+          } else {
+            root.closeSearch()
+          }
+          break
+        case Qt.Key_Return:
+        case Qt.Key_Enter:
+          root.activateSearch(root.searchResults.length > 0 ? root.searchIndex : -1, shift)
+          break
+        case Qt.Key_Down:
+        case Qt.Key_Tab:
+          root.moveSearch(1)
+          break
+        case Qt.Key_Up:
+        case Qt.Key_Backtab:
+          root.moveSearch(-1)
+          break
+        case Qt.Key_N:
+        case Qt.Key_J:
+          if (!ctrl) return
+          root.moveSearch(1)
+          break
+        case Qt.Key_P:
+        case Qt.Key_K:
+          if (!ctrl) return
+          root.moveSearch(-1)
+          break
+        default:
+          return
+        }
+        event.accepted = true
+      }
+    }
+
+    DockSearchCard {
+      id: searchCard
+      anchors.horizontalCenter: parent.horizontalCenter
+      anchors.bottom: parent.bottom
+      // Just above the tallest magnified icon.
+      anchors.bottomMargin: root.capsuleHeight + Math.ceil(root.iconPixelSize * (root.maxMagnification - 1.0)) + 20
+      query: root.searchQuery
+      results: root.searchResults
+      currentIndex: root.searchIndex
+      maxHeight: Math.max(200, searchOverlay.height - dockPanel.height - 80)
+      onHighlighted: function(index) {
+        root.searchIndex = index
+        root.updateMagnification()
+      }
+      onActivated: function(index, newInstance) { root.activateSearch(index, newInstance) }
     }
   }
 }

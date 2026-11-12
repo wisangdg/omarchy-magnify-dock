@@ -89,6 +89,54 @@ omarchy plugin remove wdg.dock --yes
 | **Reveal Dock** | `Cursor to Edge` | Instantly reveals the dock when in Auto-hide mode. |
 | **Choose a Window** | `Hover Running App` | Shows window titles and workspace/monitor labels. Click a row to focus that window or its close button to close only that window. |
 | **Dock Settings** | `Right-Click Launcher` | Opens live appearance and window-filter settings. Also available in any app's context menu. |
+| **Search Apps & Windows** | `Tap Super` | Opens a search card above the dock. See below. |
+
+### ⌨️ Keyboard Search
+
+Tap Super on its own (or press `SUPER + CTRL + /`) to open the search on the
+focused monitor. Results are ordered for switching first:
+
+1. **Running windows**, most recently focused first. The window that already
+   has focus goes last, so with an empty query `Enter` jumps back to the
+   previous window, Alt-Tab style. Window titles are searched too.
+2. **Pinned apps** that are not running.
+3. **Other installed apps** matching the query (up to six).
+
+Matching is by name, desktop id, generic name, keywords and word initials
+(`vsc` finds Visual Studio Code). The matching dock icon magnifies and the rest
+dim while you type.
+
+| Key | Action |
+| :--- | :--- |
+| `Enter` | Focus the window, or open the app |
+| `Shift+Enter` / middle-click | Open a new window of the app |
+| `↑` `↓` / `Tab` / `Ctrl+N` `Ctrl+P` | Move the selection |
+| `Esc` | Clear the query, then close |
+| `Tap Super` / click outside | Close |
+
+The plugin registers the Hyprland global shortcut `wdg:dock-search` and the IPC
+target `wdgdock` (`omarchy-shell wdgdock search`). Hyprland 0.56 fires binds on
+`SUPER_L` even when Super is held as a modifier, so the tap is detected from raw
+key events in `~/.config/hypr/bindings.lua`:
+
+```lua
+local dock_search = hl.dsp.global("wdg:dock-search")
+local dock_super_down, dock_super_chord = nil, false
+hl.on("input.keyboard.key", function(keycode, time, state)
+  if keycode == 133 or keycode == 134 then          -- Super_L / Super_R
+    if state == 1 then
+      if not dock_super_down then dock_super_down, dock_super_chord = time, false end
+    elseif state == 0 then
+      local down = dock_super_down
+      dock_super_down = nil
+      if down and not dock_super_chord and time - down <= 300 then hl.dispatch(dock_search) end
+    end
+  elseif dock_super_down and state == 1 then
+    dock_super_chord = true                         -- Super was a modifier
+  end
+end)
+o.bind("SUPER + CTRL + SLASH", "Dock search", dock_search)
+```
 
 ---
 
@@ -178,6 +226,7 @@ This plugin includes an automated regression test suite ensuring zero regression
 
 ```bash
 node tests/dock-regressions.cjs
+node tests/dock-search.cjs
 node tests/picker-dismissal.cjs
 omarchy plugin validate .
 ```
