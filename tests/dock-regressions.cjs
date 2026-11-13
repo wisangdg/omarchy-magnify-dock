@@ -819,3 +819,10 @@ const panelQml = fs.readFileSync(path.join(directory, "DockInstance.qml"), "utf8
 assert.ok(!/left:\s*true|right:\s*true/.test(panelQml),
   "the dock surface must not stretch across the screen");
 console.log("PASS: dock surface fits the widest magnification wave without spanning the screen.");
+
+// Trash tooltip shows its size, macOS/Finder-style decimal units.
+assert.equal(model.trashLabel(false, 0), "Trash — Empty");
+assert.equal(model.trashLabel(true, 1536), "Trash — 1.5 KB");
+assert.equal(model.trashLabel(true, 1234567890), "Trash — 1.2 GB");
+assert.equal(model.trashLabel(true, 250000000), "Trash — 250 MB");
+assert.equal(model.trashLabel(true, -1), "Trash");

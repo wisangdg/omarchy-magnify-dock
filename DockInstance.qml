@@ -405,6 +405,7 @@ Item {
   // running dot, no badge and no drag handle. `isPinned: false` keeps it out of
   // the reorder logic, and the icon pair switches on the trash's real state.
   property bool trashFull: root.launcher ? root.launcher.trashFull : false
+  property real trashBytes: root.launcher ? root.launcher.trashBytes : -1
   // macOS-style Trash artwork bundled with the plugin (authored, not Apple art)
   // so the icon matches the real Dock regardless of the desktop icon theme. If
   // an asset is ever missing, DockItem falls back to the freedesktop theme names.
@@ -413,7 +414,7 @@ Item {
   property var trashItem: ({
     key: "trash",
     id: "trash",
-    name: "Trash",
+    name: DockModel.trashLabel(root.trashFull, root.trashBytes),
     icon: root.trashFull ? root.trashFullIcon : root.trashEmptyIcon,
     desktopEntry: null,
     isPinned: false,

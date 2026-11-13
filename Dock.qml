@@ -239,6 +239,10 @@ Item {
   // and Empty Trash use. `gio monitor` emits a line per trash change, so the
   // probe runs on change instead of on a per-monitor poll.
   property bool trashFull: false
+  // Bytes in the home trash (files/ only, not the .trashinfo metadata), shown
+  // in the Trash tooltip. -1 means unknown.
+  property real trashBytes: -1
+  readonly property string trashFilesPath: (Quickshell.env("XDG_DATA_HOME") || (Quickshell.env("HOME") + "/.local/share")) + "/Trash/files"
   property bool trashProbeSawEntry: false
   property bool trashProbeAgain: false
 
@@ -264,10 +268,24 @@ Item {
     }
     onExited: {
       root.trashFull = root.trashProbeSawEntry
+      if (!root.trashFull) root.trashBytes = 0
+      else if (!trashSizeProbe.running) trashSizeProbe.running = true
       // A change that landed mid-probe may not be in this listing.
       if (root.trashProbeAgain) {
         root.trashProbeAgain = false
         root.probeTrash()
+      }
+    }
+  }
+
+  // `du -sb` gives the apparent size, matching what file managers report.
+  Process {
+    id: trashSizeProbe
+    command: ["du", "-sb", "--", root.trashFilesPath]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        var bytes = parseInt(String(this.text).split(/\s/)[0], 10)
+        root.trashBytes = isFinite(bytes) ? bytes : -1
       }
     }
   }

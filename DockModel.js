@@ -800,6 +800,23 @@ function trashIconName(isFull) {
 }
 
 // Calculate fixed unmagnified baseline coordinates
+// Tooltip text for the Trash: "Trash — 1.4 GB", or "Trash — Empty".
+function formatBytes(bytes) {
+  var units = ["bytes", "KB", "MB", "GB", "TB"];
+  var n = Number(bytes);
+  if (!isFinite(n) || n < 0) return "";
+  var i = 0;
+  while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
+  if (i === 0) return n + (n === 1 ? " byte" : " bytes");
+  return (n < 10 ? n.toFixed(1) : Math.round(n)) + " " + units[i];
+}
+
+function trashLabel(isFull, bytes) {
+  if (!isFull) return "Trash \u2014 Empty";
+  var size = formatBytes(bytes);
+  return size ? "Trash \u2014 " + size : "Trash";
+}
+
 function computeBaselineCenters(baseSize, spacing, pad, pinnedCount, unpinnedCount, trashCount) {
   var curX = pad;
   var sepWidth = 7;
@@ -858,4 +875,3 @@ function popupVerticalOffset(scale, iconSize, bounceY) {
   var bounce = (typeof bounceY === "number" && isFinite(bounceY)) ? bounceY : 0;
   return Math.round(Math.max(0, (s - 1.0) * size) - Math.min(0, bounce));
 }
-
