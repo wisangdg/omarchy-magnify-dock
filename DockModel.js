@@ -618,15 +618,20 @@ function buildDockItems(toplevels, desktopEntries, appLibrary, Quickshell, custo
 
 function resolveLaunchId(item, desktopEntries) {
   if (!item) return "";
+  // Quickshell's DesktopEntry.id already has one ".desktop" stripped from the file
+  // name, and launchCommand() adds ".desktop" back. Stripping it here too mangled ids
+  // that legitimately end in ".desktop": ai.opencode.desktop.desktop (id
+  // "ai.opencode.desktop") became "ai.opencode", so uwsm-app was asked for a
+  // non-existent "ai.opencode.desktop" entry. Same for org.telegram.desktop.
   if (item.desktopEntry && item.desktopEntry.id) {
-    return String(item.desktopEntry.id).replace(/\.desktop$/i, "");
+    return String(item.desktopEntry.id);
   }
   var rawId = String(item.id || "").replace(/\.desktop$/i, "");
   if (!rawId) return "";
   if (desktopEntries) {
     var entry = findDesktopEntry(desktopEntries, rawId);
     if (entry && entry.id) {
-      return String(entry.id).replace(/\.desktop$/i, "");
+      return String(entry.id);
     }
   }
   return rawId;
