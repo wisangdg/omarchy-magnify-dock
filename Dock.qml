@@ -313,6 +313,28 @@ Item {
   property var pendingIconIndex: ({})
   property var pendingIconRank: ({})
 
+  // Omarchy redraws the active icon set in place on every theme switch and
+  // advances icons.revision. Bumping the revision rebuilds the dock with it on
+  // the icon URLs, so Qt drops its cache of the previous theme's drawings.
+  property int iconThemeRevision: 0
+  property bool iconsRevisionInitialized: false
+
+  FileView {
+    path: Quickshell.env("HOME") + "/.local/state/omarchy/current/icons.revision"
+    watchChanges: true
+    preload: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoadFailed: root.iconsRevisionInitialized = true
+    onLoaded: {
+      if (!root.iconsRevisionInitialized) {
+        root.iconsRevisionInitialized = true
+        return
+      }
+      root.iconThemeRevision++
+    }
+  }
+
   // The first SVG per name wins (themes are scanned before hicolor). Among
   // bitmaps the largest wins: hicolor lists 16x16 before 256x256, and the first
   // hit used to leave apps like Steam upscaled from 16 px and blurry.
@@ -514,6 +536,7 @@ Item {
         shell: root.shell
         manifest: root.manifest
         launcher: root
+        iconThemeRevision: root.iconThemeRevision
       }
     }
   }

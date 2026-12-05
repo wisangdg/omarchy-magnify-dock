@@ -429,7 +429,7 @@ function findDesktopEntry(desktopEntries, appId, win, metadata) {
   return null;
 }
 
-function resolveIcon(iconName, appLibrary, Quickshell, candidates) {
+function resolveIcon(iconName, appLibrary, Quickshell, candidates, themeRevision, userIconsPath) {
   var name = String(iconName || "").trim();
   var names = [];
   function addName(n) {
@@ -450,20 +450,35 @@ function resolveIcon(iconName, appLibrary, Quickshell, candidates) {
     return !src || String(src).indexOf("application-x-executable") !== -1;
   }
 
+  // Omarchy redraws its app icons in place on every theme switch and advances
+  // icons.revision. Put the revision on the URLs of those files so Qt reloads
+  // the drawing instead of showing the previous theme's cached image.
+  var revision = Number(themeRevision) || 0;
+  var iconsRoot = String(userIconsPath || "");
+  function themedSource(source) {
+    var value = String(source || "");
+    if (!value || value.indexOf("image://") === 0) return value;
+    var url = value.charAt(0) === "/" ? "file://" + value : value;
+    if (url.indexOf("file://") !== 0) return value;
+    if (revision <= 0 || value.indexOf("?theme=") !== -1) return url;
+    if (iconsRoot && url.slice(7).indexOf(iconsRoot) !== 0) return url;
+    return url + "?theme=" + revision;
+  }
+
   // 1. Direct candidate lookups
   for (var k = 0; k < names.length; k++) {
     var cand = names[k];
-    if (cand.indexOf("file://") === 0 || cand.indexOf("image://") === 0) return cand;
-    if (cand.charAt(0) === "/") return "file://" + cand;
+    if (cand.indexOf("file://") === 0 || cand.indexOf("image://") === 0) return themedSource(cand);
+    if (cand.charAt(0) === "/") return themedSource(cand);
 
     if (appLibrary && appLibrary.iconIndex && typeof appLibrary.iconIndex === "object") {
       var direct = appLibrary.iconIndex[cand] || appLibrary.iconIndex[cand.toLowerCase()];
-      if (direct) return "file://" + direct;
+      if (direct) return themedSource(direct);
     }
 
     if (Quickshell && typeof Quickshell.iconPath === "function") {
       var themed = Quickshell.iconPath(cand, true);
-      if (themed && themed.length > 0 && !isGearIcon(themed)) return themed;
+      if (themed && themed.length > 0 && !isGearIcon(themed)) return themedSource(themed);
     }
 
     if (appLibrary && typeof appLibrary.iconSource === "function") {
@@ -482,7 +497,7 @@ function resolveIcon(iconName, appLibrary, Quickshell, candidates) {
         var key = iconKeys[ik];
         var cleanKey = cleanAppId(key);
         if (cleanKey === base || key.indexOf(base + "-") === 0 || key.indexOf("-" + base) !== -1) {
-          return "file://" + appLibrary.iconIndex[key];
+          return themedSource(appLibrary.iconIndex[key]);
         }
       }
     }
@@ -490,12 +505,12 @@ function resolveIcon(iconName, appLibrary, Quickshell, candidates) {
 
   // 3. Fallback to generic executable icon
   if (Quickshell && typeof Quickshell.iconPath === "function") {
-    return Quickshell.iconPath("application-x-executable", true);
+    return themedSource(Quickshell.iconPath("application-x-executable", true));
   }
   return name;
 }
 
-function buildDockItems(toplevels, desktopEntries, appLibrary, Quickshell, customPinned, metadata) {
+function buildDockItems(toplevels, desktopEntries, appLibrary, Quickshell, customPinned, metadata, themeRevision, userIconsPath) {
   var pinnedConfig = Array.isArray(customPinned)
     ? customPinned
     : defaultPinnedApps;
@@ -512,7 +527,7 @@ function buildDockItems(toplevels, desktopEntries, appLibrary, Quickshell, custo
     var entry = findDesktopEntry(desktopEntries, pinId);
     var displayName = (entry && entry.name) ? entry.name : (pin.name || pinId);
     var rawIcon = (entry && entry.icon) ? entry.icon : (pin.icon || pinId);
-    var resolvedIcon = resolveIcon(rawIcon, appLibrary, Quickshell, [pinId]);
+    var resolvedIcon = resolveIcon(rawIcon, appLibrary, Quickshell, [pinId], themeRevision, userIconsPath);
 
     var appWindows = [];
     var isFocused = false;
@@ -565,7 +580,7 @@ function buildDockItems(toplevels, desktopEntries, appLibrary, Quickshell, custo
       var name = (dEntry && dEntry.name) ? dEntry.name : (toplevel.title || (info && info.title) || rawAppId);
       var icn = (dEntry && dEntry.icon) ? dEntry.icon : rawAppId;
       var iconCandidates = windowAliases(toplevel, metadata);
-      var iconPath = resolveIcon(icn, appLibrary, Quickshell, iconCandidates);
+      var iconPath = resolveIcon(icn, appLibrary, Quickshell, iconCandidates, themeRevision, userIconsPath);
 
       runningMap[normKey] = {
         key: "run_" + normKey,

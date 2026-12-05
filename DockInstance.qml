@@ -30,6 +30,12 @@ Item {
   onIconIndexChanged: root.rebuildDock()
   readonly property var iconLibrary: root.appLibrary ? root.appLibrary : localIconLibrary
 
+  // Advanced when Omarchy redraws its icon set for a new theme. The revision
+  // rides on the icon URLs so Qt drops its cached copy of the old drawing.
+  property int iconThemeRevision: 0
+  onIconThemeRevisionChanged: root.rebuildDock()
+  readonly property string userIconsPath: (Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share") + "/icons/"
+
   QtObject {
     id: localIconLibrary
     property var iconIndex: root.iconIndex
@@ -117,7 +123,7 @@ Item {
     var all = []
     try { all = ToplevelManager.toplevels.values } catch (e) {}
     var data = DockModel.buildDockItems(all, DesktopEntries, root.iconLibrary, Quickshell,
-      root.customPinnedApps, root.windowMetadata)
+      root.customPinnedApps, root.windowMetadata, root.iconThemeRevision, root.userIconsPath)
     root.searchItems = data.pinned.concat(data.unpinned)
   }
 
@@ -139,7 +145,7 @@ Item {
     })
     for (var i = 0; i < results.length; i++) {
       if (results[i].kind === "entry") {
-        results[i].icon = DockModel.resolveIcon(results[i].icon, root.iconLibrary, Quickshell, [results[i].entry.id])
+        results[i].icon = DockModel.resolveIcon(results[i].icon, root.iconLibrary, Quickshell, [results[i].entry.id], root.iconThemeRevision, root.userIconsPath)
       }
     }
     var index = 0
@@ -742,7 +748,9 @@ Item {
       root.iconLibrary,
       Quickshell,
       root.customPinnedApps,
-      root.windowMetadata
+      root.windowMetadata,
+      root.iconThemeRevision,
+      root.userIconsPath
     )
     root.dockData = data
     if (root.pickerOpen) root.refreshPicker()
