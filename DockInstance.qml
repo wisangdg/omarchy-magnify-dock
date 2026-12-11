@@ -92,6 +92,7 @@ Item {
   property var searchResults: []
   property int searchIndex: 0
   property var searchMatchKeys: ({})
+  property var pendingSearchActivation: null
   readonly property bool searchDimming: root.searchOpen && root.searchQuery.trim() !== ""
 
   onSearchOpenChanged: {
@@ -99,6 +100,10 @@ Item {
     root.searchIndex = 0
     searchInput.clear()
     if (root.searchOpen) {
+      root.pendingSearchActivation = null
+      searchFocusRetry.stop()
+      searchFocusRetry.targetWindow = null
+      searchFocusRetry.previousWindow = null
       root.closeContextMenu()
       root.closePicker()
       root.clearTooltip()
@@ -133,7 +138,7 @@ Item {
   }
 
   // keepSelection: the list changed under the user (a retitle, a new window),
-  // so stay on the same result instead of jumping back to the top.
+  // so keep the same result, or the nearest row if it disappeared.
   function refreshSearch(keepSelection) {
     var previous = keepSelection ? root.searchResults[root.searchIndex] : null
     var results = DockSearch.buildResults({
@@ -148,7 +153,7 @@ Item {
         results[i].icon = DockModel.resolveIcon(results[i].icon, root.iconLibrary, Quickshell, [results[i].entry.id], root.iconThemeRevision, root.userIconsPath)
       }
     }
-    var index = 0
+    var index = keepSelection ? Math.max(0, Math.min(root.searchIndex, results.length - 1)) : 0
     if (previous) {
       for (var j = 0; j < results.length; j++) {
         var r = results[j]
@@ -169,9 +174,27 @@ Item {
     root.updateMagnification()
   }
 
+  function closeWindow(win) {
+    DockModel.closeAppWindow({ windows: [win] }, Hyprland)
+  }
+
   function activateSearch(index, newInstance) {
-    var result = index >= 0 ? root.searchResults[index] : null
+    root.pendingSearchActivation = {
+      result: index >= 0 ? root.searchResults[index] : null,
+      newInstance: newInstance,
+      previousWindow: ToplevelManager.activeToplevel
+    }
     root.closeSearch()
+    Qt.callLater(root.finishSearchActivation)
+  }
+
+  function finishSearchActivation() {
+    if (searchOverlay.backingWindowVisible || !root.pendingSearchActivation) return
+    var request = root.pendingSearchActivation
+    root.pendingSearchActivation = null
+    if (!root.launcher || root.launcher.searchScreen !== "") return
+
+    var result = request.result
     if (!result) {
       Util.execDetached("omarchy-menu toggle apps")
       return
@@ -180,7 +203,7 @@ Item {
       id: result.entry.id, name: result.name, desktopEntry: result.entry,
       isPinned: false, isRunning: false, windows: []
     }
-    if (newInstance) {
+    if (request.newInstance) {
       var launchId = DockModel.resolveLaunchId(item, DesktopEntries)
       if (!launchId || !root.launcher) return
       var entry = item.desktopEntry || DockModel.findDesktopEntry(DesktopEntries, launchId)
@@ -188,9 +211,36 @@ Item {
         DockModel.toArray(item.windows).slice(), DockModel.launchCommand(launchId, entry))
       return
     }
+    if (result.kind === "window" && !result.window) return
     root.acknowledgeNotifications(item)
-    if (result.window) DockModel.activateWindow(result.window, Hyprland)
-    else DockModel.handleItemClick(item, Util, root.appLibrary, DesktopEntries, root.launcher, Hyprland)
+    if (result.window) {
+      DockModel.activateWindow(result.window, Hyprland)
+      searchFocusRetry.targetWindow = result.window
+      searchFocusRetry.previousWindow = request.previousWindow
+      searchFocusRetry.restart()
+    } else {
+      DockModel.handleItemClick(item, Util, root.appLibrary, DesktopEntries, root.launcher, Hyprland)
+    }
+  }
+
+  Timer {
+    id: searchFocusRetry
+    interval: 120
+    property var targetWindow: null
+    property var previousWindow: null
+    onTriggered: {
+      var win = targetWindow
+      var previous = previousWindow
+      targetWindow = null
+      previousWindow = null
+      var active = ToplevelManager.activeToplevel
+      // Retry the same live window once if closing the overlay restored the
+      // previous focus. Leave a newly focused window alone.
+      if (root.launcher && root.launcher.searchScreen === "" && win && win !== active
+          && (!active || active === previous)
+          && DockModel.toArray(ToplevelManager.toplevels.values).indexOf(win) !== -1)
+        DockModel.activateWindow(win, Hyprland)
+    }
   }
 
   // Resting X of the selected result's dock icon, or -1 when it has none here.
@@ -660,7 +710,10 @@ Item {
           root.preferences = DockModel.normalizeSettings(parsed.settings)
         }
         if (Array.isArray(parsed.pinned)) {
-          root.customPinnedApps = parsed.pinned
+          root.customPinnedApps = parsed.pinned.filter(function(pin) {
+            var id = typeof pin === "string" ? pin : pin && pin.id
+            return typeof id === "string" && id.trim() !== ""
+          })
         }
         if (typeof parsed.autoHide === "boolean") {
           root.autoHide = parsed.autoHide
@@ -1273,7 +1326,7 @@ Item {
           root.acknowledgeNotifications(root.pickerItem)
           DockModel.activateWindow(win, Hyprland)
         }
-        onWindowClosed: function(win) { DockModel.closeAppWindow({ windows: [win] }, Hyprland) }
+        onWindowClosed: function(win) { root.closeWindow(win) }
         onDismissed: root.closePicker()
       }
     }
@@ -2027,9 +2080,19 @@ Item {
   // closes it.
   OverlayWindow {
     id: searchOverlay
+    screen: root.dockScreen
     shown: root.searchOpen
+    shownKeyboardFocus: shown ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-dock-search"
-    onVisibleChanged: if (visible) Qt.callLater(function() { searchInput.forceActiveFocus() })
+    onBackingWindowVisibleChanged: {
+      if (backingWindowVisible) {
+        Qt.callLater(function() {
+          if (searchOverlay.shown) searchInput.forceActiveFocus()
+        })
+      } else if (root.pendingSearchActivation) {
+        Qt.callLater(root.finishSearchActivation)
+      }
+    }
 
     // The dock stays clickable through a hole in the overlay's input region.
     Item { id: searchOverlayInput; anchors.fill: parent }
@@ -2078,6 +2141,14 @@ Item {
         case Qt.Key_Return:
         case Qt.Key_Enter:
           root.activateSearch(root.searchResults.length > 0 ? root.searchIndex : -1, shift)
+          break
+        case Qt.Key_Backspace:
+        case Qt.Key_Delete:
+          if (event.modifiers & (Qt.ControlModifier | Qt.ShiftModifier | Qt.AltModifier | Qt.MetaModifier)) return
+          if (event.key === Qt.Key_Backspace && searchInput.text.length > 0) return
+          // Holding Backspace to erase the query must not close a window.
+          var result = root.searchResults[root.searchIndex]
+          if (!event.isAutoRepeat && result && result.window) root.closeWindow(result.window)
           break
         case Qt.Key_Down:
         case Qt.Key_Tab:

@@ -30,7 +30,22 @@ Rectangle {
   border.width: 1
   clip: true
 
-  HoverHandler { id: hover }
+  HoverHandler {
+    id: hover
+    property point lastScenePosition: Qt.point(-1, -1)
+
+    onPointChanged: {
+      // Scrolling can move a different row under a stationary pointer.
+      var scenePosition = point.scenePosition
+      if (!hovered || scenePosition === lastScenePosition) return
+      lastScenePosition = scenePosition
+
+      if (!list.visible || !list.contains(list.mapFromItem(root, point.position))) return
+      var position = list.contentItem.mapFromItem(root, point.position)
+      var index = list.indexAt(position.x, position.y)
+      if (index >= 0 && index !== root.currentIndex) root.highlighted(index)
+    }
+  }
 
   // Keep clicks on the card's empty space from reaching the overlay's
   // click-outside-to-close area underneath.
@@ -125,8 +140,7 @@ Rectangle {
       width: ListView.view.width
       height: root.rowHeight
       radius: 9
-      color: row.selected ? Util.alpha(Commons.Color.accent, 0.22)
-        : rowMouse.containsMouse ? Util.alpha(Commons.Color.foreground, 0.06) : "transparent"
+      color: row.selected ? Util.alpha(Commons.Color.accent, 0.22) : "transparent"
 
       RowLayout {
         anchors.fill: parent
@@ -182,12 +196,10 @@ Rectangle {
       }
 
       MouseArea {
-        id: rowMouse
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-        onEntered: root.highlighted(row.index)
         onClicked: function(mouse) {
           root.activated(row.index, mouse.button === Qt.MiddleButton
             || (mouse.modifiers & Qt.ShiftModifier) !== 0)
@@ -230,7 +242,8 @@ Rectangle {
     height: 22
     verticalAlignment: Text.AlignVCenter
     horizontalAlignment: Text.AlignHCenter
-    text: "↵ open   ⇧↵ new window   ↑↓ / Tab select   Esc close"
+    text: "↵ open  ⇧↵ new  ↑↓/Tab select  "
+      + (root.query.length === 0 ? "Del/⌫" : "Del") + " close window  Esc dismiss"
     textFormat: Text.PlainText
     color: Util.alpha(Commons.Color.foreground, 0.45)
     font.family: Style.font.family

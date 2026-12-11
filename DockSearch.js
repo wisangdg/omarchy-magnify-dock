@@ -1,8 +1,7 @@
 // DockSearch.js - ranking for the dock's keyboard search (tap Super).
 //
-// Order: running windows first (most recently focused first, the window that
-// already has focus last, so an empty query behaves like Alt-Tab), then pinned
-// apps that are not running, then any other installed app matching the query.
+// Running windows first, ranked by query match or by recent focus for an
+// empty query. Then show pinned apps and other matching installed apps.
 
 var maxOtherApps = 6;
 var maxResults = 9;
@@ -81,14 +80,14 @@ function buildResults(opts) {
   var mru = opts.mru || [];
   var windows = [];
   var apps = [];
-  var knownIds = {};
+  var knownIds = Object.create(null);
 
   for (var i = 0; i < items.length; i++) {
     var item = items[i];
     if (!item) continue;
     var entry = item.desktopEntry || null;
-    if (entry && entry.id) knownIds[lower(entry.id).replace(/\.desktop$/, "")] = true;
-    if (item.id) knownIds[lower(item.id).replace(/\.desktop$/, "")] = true;
+    if (entry && entry.id) knownIds[lower(entry.id)] = true;
+    else if (item.id) knownIds[lower(item.id).replace(/\.desktop$/, "")] = true;
     var appScore = bestScore(query, entryFields(entry, item.name, item.id));
     var wins = item.windows || [];
 
@@ -115,8 +114,8 @@ function buildResults(opts) {
   }
 
   windows.sort(function(a, b) {
-    if (a.active !== b.active) return a.active ? 1 : -1;
     if (query && a.score !== b.score) return b.score - a.score;
+    if (a.active !== b.active) return a.active ? 1 : -1;
     return a.rank - b.rank;
   });
   apps.sort(function(a, b) {
@@ -130,7 +129,7 @@ function buildResults(opts) {
     for (var e = 0; e < entries.length; e++) {
       var de = entries[e];
       if (!de || de.noDisplay) continue;
-      var id = lower(de.id).replace(/\.desktop$/, "");
+      var id = lower(de.id);
       if (!id || knownIds[id]) continue;
       var s = bestScore(query, entryFields(de, de.name, de.id));
       if (s === 0) continue;
@@ -140,7 +139,10 @@ function buildResults(opts) {
         icon: de.icon || "", score: s });
     }
     others.sort(function(a, b) {
-      return b.score !== a.score ? b.score - a.score : lower(a.name) < lower(b.name) ? -1 : 1;
+      if (a.score !== b.score) return b.score - a.score;
+      var left = lower(a.name);
+      var right = lower(b.name);
+      return left < right ? -1 : left > right ? 1 : 0;
     });
     others = others.slice(0, maxOtherApps);
   }

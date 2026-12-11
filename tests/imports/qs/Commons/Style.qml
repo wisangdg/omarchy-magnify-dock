@@ -9,6 +9,7 @@ QtObject {
     readonly property string family: "monospace"
     readonly property int caption: 10
     readonly property int bodySmall: 11
+    readonly property int body: 12
     readonly property int title: 14
   }
 }

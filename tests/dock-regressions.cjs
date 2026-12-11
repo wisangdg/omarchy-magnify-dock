@@ -102,7 +102,41 @@ assert.deepEqual(closeCommands, []);
 assert.equal((qml.match(/DockModel\.closeAppWindow\(/g) || []).length, 4);
 assert.equal((qml.match(/DockModel\.closeAppWindow\(item, Hyprland\)/g) || []).length, 3);
 assert.ok(qml.includes('DockModel.closeAppWindow({ windows: [win] }, Hyprland)'));
-console.log("PASS: exact Lua/legacy close targets; Qt lists; native-only windows; safe fallback; all four close entrypoints.");
+console.log("PASS: exact Lua/legacy close targets; Qt lists; native-only windows; safe fallback.");
+
+const closeWindow = handler("closeWindow", "activateSearch", ["win", "Hyprland"]);
+const searchKeyBody = qml.split("Keys.onPressed: function(event) {")[1].split("\n      }")[0];
+const handleSearchKey = new Function("root", "searchInput", "Qt", "event", searchKeyBody);
+const searchQt = {
+  Key_Backspace: 0x01000003, Key_Delete: 0x01000007,
+  ShiftModifier: 0x02000000, ControlModifier: 0x04000000,
+  AltModifier: 0x08000000, MetaModifier: 0x10000000,
+};
+const searchRoot = {
+  searchResults: [{ window: focused }, { window: first, item: { windows: [focused, first] } }, { window: null }],
+  searchIndex: 1,
+  closeWindow(win) { closeWindow(this, model, win, closeHypr); },
+};
+function searchKey(key, text = "", isAutoRepeat = false, modifiers = 0) {
+  const event = { key, modifiers, isAutoRepeat, accepted: false };
+  handleSearchKey(searchRoot, { text }, searchQt, event);
+  return event.accepted;
+}
+const closeSelected = 'hl.dsp.window.close({ window = "address:0xabcdef" })';
+assert.equal(searchKey(searchQt.Key_Delete, "app"), true);
+assert.equal(searchKey(searchQt.Key_Backspace), true);
+assert.deepEqual(closeCommands.splice(0), [closeSelected, closeSelected]);
+assert.equal(searchKey(searchQt.Key_Backspace, "app"), false);
+assert.equal(searchKey(searchQt.Key_Backspace, "", true), true);
+assert.equal(searchKey(searchQt.Key_Delete, "app", true), true);
+assert.equal(searchKey(searchQt.Key_Backspace, "", false, searchQt.ControlModifier), false);
+searchRoot.searchIndex = 2;
+assert.equal(searchKey(searchQt.Key_Delete), true);
+searchRoot.searchIndex = 3;
+assert.equal(searchKey(searchQt.Key_Backspace), true);
+assert.deepEqual(closeCommands, []);
+console.log("PASS: search close shortcuts target the exact selected window, preserve Backspace editing, and ignore key repeat.");
+
 const forceWindow = { title: "Disposable", activated: true };
 const forceTop = { wayland: forceWindow, address: "abc123", lastIpcObject: { stableId: "12ab", pid: 1234 } };
 const forceHypr = { usingLua: true, toplevels: { values: [forceTop] }, dispatch(command) { closeCommands.push(command); } };
@@ -489,6 +523,11 @@ assert.equal(restored.preferences.windowScope, "workspace");
 assert.equal(restored.customPinnedApps.length, 0);
 loadSettings(restored, model, JSON.stringify({ settings: { iconSize: 26 } }), { running: true });
 assert.equal(restored.preferences.iconSize, 52, "external reload must not overwrite pending slider edits");
+loadSettings(restored, model, JSON.stringify({
+  pinned: [null, 42, "", { id: 7 }, "foot", { id: "browser", name: "Browser" }],
+}), { running: false });
+assert.deepEqual(restored.customPinnedApps, ["foot", { id: "browser", name: "Browser" }]);
+assert.equal(model.buildDockItems([], null, null, null, restored.customPinnedApps).pinned.length, 2);
 console.log("PASS: settings restore after reload; pending preview survives file watcher updates.");
 
 // Per-application audio mute tests

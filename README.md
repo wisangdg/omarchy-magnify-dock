@@ -96,9 +96,9 @@ omarchy plugin remove wdg.dock --yes
 Tap Super on its own (or press `SUPER + CTRL + /`) to open the search on the
 focused monitor. Results are ordered for switching first:
 
-1. **Running windows**, most recently focused first. The window that already
-   has focus goes last, so with an empty query `Enter` jumps back to the
-   previous window, Alt-Tab style. Window titles are searched too.
+1. **Running windows**, ranked by how closely they match what you type.
+   With an empty query, the most recently focused windows come first and
+   the current window comes last, so `Enter` works like Alt-Tab.
 2. **Pinned apps** that are not running.
 3. **Other installed apps** matching the query (up to six).
 
@@ -111,6 +111,8 @@ dim while you type.
 | `Enter` | Focus the window, or open the app |
 | `Shift+Enter` / middle-click | Open a new window of the app |
 | `↑` `↓` / `Tab` / `Ctrl+N` `Ctrl+P` | Move the selection |
+| `Delete` | Close the selected running window |
+| `Backspace` | Delete text, or close the selected running window when the query is empty |
 | `Esc` | Clear the query, then close |
 | `Tap Super` / click outside | Close |
 
