@@ -64,6 +64,11 @@ Item {
   // Always visible macOS Mode
   property bool autoHide: false
   property bool reserveSpace: true
+  // Keep the panel unmapped until the saved mode is known: a panel created
+  // with these defaults reserves bottom space, and when it maps before the
+  // config is read its exclusive zone can stay behind after auto-hide is
+  // restored from disk.
+  property bool configLoaded: false
   property bool isDockHovered: false
   property bool edgeHovered: false
   property bool dockPresented: true
@@ -726,6 +731,7 @@ Item {
         }
       }
     } catch (e) {}
+    root.configLoaded = true
     root.rebuildDock()
   }
 
@@ -1159,7 +1165,7 @@ Item {
   // macOS Dock Panel Window
   PanelWindow {
     id: dockPanel
-    visible: true
+    visible: root.configLoaded
     screen: root.dockScreen
 
     // Only the bottom edge is anchored, so the compositor centers a surface

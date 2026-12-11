@@ -820,6 +820,18 @@ const dockInstanceQml = fs.readFileSync(path.join(directory, "DockInstance.qml")
 assert.match(dockInstanceQml, /exclusiveZone:\s*\(root\.reserveSpace && !root\.autoHide\)\s*\?\s*\(root\.capsuleHeight \+ 10\)\s*:\s*0/);
 console.log("PASS: reserve screen space and auto-hide coordination verified.");
 
+// The panel must stay unmapped until the saved mode is read. A panel created
+// with the always-visible defaults reserves bottom space, and a monitor that
+// maps it before the config arrives can keep that exclusive zone after
+// auto-hide is restored from disk.
+assert.match(dockInstanceQml, /property bool configLoaded: false/,
+  "the dock must track whether its saved mode has loaded");
+assert.match(dockInstanceQml, /id: dockPanel[\s\S]*?visible: root\.configLoaded/,
+  "the dock panel must not map before its settings are loaded");
+assert.match(dockInstanceQml, /root\.configLoaded = true[\s\S]*?root\.rebuildDock\(\)/,
+  "loading the config must release the panel");
+console.log("PASS: dock panel maps only after the saved mode is loaded.");
+
 
 
 
