@@ -52,6 +52,22 @@ TestCase {
     compare(panel.settings.windowScope, "monitor")
   }
 
+  function test_hoverEffectSwitchesFlatAndDisablesMagnification() {
+    var panel = createTemporaryObject(settingsComponent, testCase)
+    verify(panel)
+    waitForRendering(panel)
+    var effect = findChild(panel, "hoverEffect")
+    verify(effect)
+    compare(effect.currentIndex, 0)
+    effect.forceActiveFocus()
+    keyClick(Qt.Key_Down)
+    keyClick(Qt.Key_Return)
+    compare(panel.settings.hoverEffect, "flat")
+    // Magnification only drives the macOS wave, so it is inert in flat mode.
+    var magnification = findChild(panel, "magnification")
+    verify(!magnification.enabled)
+  }
+
   function test_pickerTargetsExactWindow() {
     var winA = { title: "A" }
     var winB = { title: "B" }

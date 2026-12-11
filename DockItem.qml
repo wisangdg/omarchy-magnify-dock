@@ -15,6 +15,10 @@ Item {
   property int itemIndex: 0
   property real targetScale: 1.0
   property real targetOffsetX: 0
+  // Flat mode: no pointer wave, only the hovered icon grows (stock Omarchy dock).
+  property bool flatMode: false
+  readonly property real flatHoverFactor: (root.flatMode && root.isHovered
+    && !root.isBeingDragged) ? DockModel.flatHoverScale : 1.0
   property real baseSize: 42
   property real iconSize: 34
   property int magnificationDuration: 55
@@ -88,7 +92,8 @@ Item {
   signal dragEnded(int index, var item, var sourceItem)
 
   function beginLaunchAnimation() {
-    if (root.reduceMotion) return
+    // Flat mode keeps the dock still; only the hovered icon grows.
+    if (root.reduceMotion || root.flatMode) return
     launchTimeout.restart()
     launchAnimation.restart()
   }
@@ -123,6 +128,14 @@ Item {
       velocity: -1
       duration: root.reduceMotion ? 0 : (root.isReordering ? 220 : root.magnificationDuration)
       maximumEasingTime: root.reduceMotion ? 0 : (root.isReordering ? 65 : 28)
+    }
+  }
+
+  property real hoverBump: root.flatHoverFactor
+  Behavior on hoverBump {
+    NumberAnimation {
+      duration: root.reduceMotion ? 0 : 120
+      easing.type: Easing.OutCubic
     }
   }
 
@@ -183,7 +196,7 @@ Item {
     width: root.iconSize
     height: root.iconSize
     transformOrigin: Item.Bottom
-    scale: root.animatedScale * root.pressScale * root.dragLiftScale
+    scale: root.animatedScale * root.pressScale * root.dragLiftScale * root.hoverBump
     transform: Translate {
       x: (root.isBeingDragged || root.dragVisualX !== 0) ? root.dragVisualX : root.animatedOffsetX
       y: (root.isBeingDragged || root.dragVisualY !== 0) ? root.dragVisualY : root.bounceY

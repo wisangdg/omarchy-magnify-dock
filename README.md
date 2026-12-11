@@ -164,7 +164,8 @@ without a `settings` object continue to use the original appearance.
     "opacity": 0.76,
     "revealDelay": 0,
     "hideDelay": 220,
-    "windowScope": "all"
+    "windowScope": "all",
+    "hoverEffect": "magnify"
   },
   "pinned": [
     "vivaldi-stable",
@@ -182,6 +183,11 @@ without a `settings` object continue to use the original appearance.
 * **`autoHide`** (`true` / `false`): Automatically slides the dock off-screen when inactive and reveals it upon touching the bottom screen edge.
 * **`reserveSpace`** (`true` / `false`): Tells Hyprland to reserve exclusive screen space at the bottom so tiled windows stop cleanly above the dock capsule.
 * **`pinned`** (array): The ordered list of desktop application IDs pinned to your dock favorites.
+
+The `settings.hoverEffect` option picks how the dock responds to the pointer:
+
+* **`magnify`** (default): The classic macOS wave — icons near the cursor rise along a raised-cosine curve, neighbours slide aside, and launching apps bounce.
+* **`flat`**: Every icon keeps its resting size; only the hovered icon (and the launcher) grows to 1.15×, matching the stock Omarchy dock. The magnification slider is inert in this mode.
 
 The `settings.windowScope` filter supports:
 

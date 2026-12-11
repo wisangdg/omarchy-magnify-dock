@@ -43,9 +43,12 @@ Item {
 
   // Sleek macOS Dock Dimensions & Spacing
   property var preferences: DockModel.normalizeSettings(null)
+  // "flat" keeps icons at their resting size with a small per-icon hover bump
+  // like the stock Omarchy dock; "magnify" runs the full macOS wave.
+  readonly property bool flatDock: root.preferences.hoverEffect === "flat"
   property real baseIconSize: root.iconPixelSize + 8
   property real iconPixelSize: root.preferences.iconSize
-  property real maxMagnification: root.preferences.magnification
+  property real maxMagnification: root.flatDock ? 1.0 : root.preferences.magnification
   property real magnifyRadius: 140
   property real dockPadding: 8
   property real itemSpacing: root.preferences.spacing
@@ -998,6 +1001,20 @@ Item {
 
   function updateMagnification() {
     if (root.draggingPinnedIndex >= 0) return
+    // Flat mode has no wave: every slot keeps its resting size and each icon
+    // grows only while the pointer is over it (handled in DockItem).
+    if (root.flatDock) {
+      root.launcherScale = 1.0
+      root.launcherOffsetX = 0
+      root.pinnedScales = []
+      root.unpinnedScales = []
+      root.pinnedOffsets = []
+      root.unpinnedOffsets = []
+      root.trashScale = 1.0
+      root.trashOffsetX = 0
+      root.extraCapsuleWidth = 0
+      return
+    }
     var pointerActive = root.isDockHovered && root.hoverCursorX >= 0
     var searchX = pointerActive ? -1 : root.searchCursorX()
     if (!pointerActive && searchX < 0) {
@@ -1245,7 +1262,7 @@ Item {
           if (!target) return
           try {
             var targetOffset = Number(target.animatedOffsetX || 0)
-            var scale = Number(target.animatedScale || 1.0)
+            var scale = Number(target.animatedScale || 1.0) * Number(target.hoverBump || 1.0)
             var iconSize = Number(target.iconSize || root.iconPixelSize)
             var bounceY = Number(target.bounceY || 0)
             var magnifyOffsetY = DockModel.popupVerticalOffset(scale, iconSize, bounceY)
@@ -1272,6 +1289,11 @@ Item {
           }
         }
         function onBounceYChanged() {
+          if (root.tooltipVisible && tooltipWindow.anchor && typeof tooltipWindow.anchor.updateAnchor === "function") {
+            tooltipWindow.anchor.updateAnchor()
+          }
+        }
+        function onHoverBumpChanged() {
           if (root.tooltipVisible && tooltipWindow.anchor && typeof tooltipWindow.anchor.updateAnchor === "function") {
             tooltipWindow.anchor.updateAnchor()
           }
@@ -1603,7 +1625,7 @@ Item {
           if (!target) return
           try {
             var targetOffset = Number(target.animatedOffsetX || 0)
-            var scale = Number(target.animatedScale || 1.0)
+            var scale = Number(target.animatedScale || 1.0) * Number(target.hoverBump || 1.0)
             var iconSize = Number(target.iconSize || root.iconPixelSize)
             var bounceY = Number(target.bounceY || 0)
             var magnifyOffsetY = DockModel.popupVerticalOffset(scale, iconSize, bounceY)
@@ -1806,6 +1828,13 @@ Item {
           property real iconSize: root.iconPixelSize
           property real bounceY: 0
 
+          // Flat mode: the launcher grows on hover instead of riding the wave.
+          property real hoverBump: (root.flatDock && launcherMouse.containsMouse)
+            ? DockModel.flatHoverScale : 1.0
+          Behavior on hoverBump {
+            NumberAnimation { duration: root.reduceMotion ? 0 : 120; easing.type: Easing.OutCubic }
+          }
+
           Item {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
@@ -1813,7 +1842,7 @@ Item {
             width: root.iconPixelSize
             height: root.iconPixelSize
             transformOrigin: Item.Bottom
-            scale: root.animatedLauncherScale
+            scale: root.animatedLauncherScale * launcherItem.hoverBump
             transform: Translate { x: root.animatedLauncherOffsetX }
 
             Rectangle {
@@ -1886,6 +1915,7 @@ Item {
             baseSize: root.baseIconSize
             iconSize: root.iconPixelSize
             isDockHovered: root.isDockHovered
+            flatMode: root.flatDock
             magnificationDuration: root.magnificationDuration
             reduceMotion: root.reduceMotion
             isBeingDragged: root.draggingPinnedIndex === index
@@ -1981,6 +2011,7 @@ Item {
             baseSize: root.baseIconSize
             iconSize: root.iconPixelSize
             isDockHovered: root.isDockHovered
+            flatMode: root.flatDock
             magnificationDuration: root.magnificationDuration
             reduceMotion: root.reduceMotion
             badgeCount: root.badgeCountFor(modelData)
@@ -2054,6 +2085,7 @@ Item {
           baseSize: root.baseIconSize
           iconSize: root.iconPixelSize
           isDockHovered: root.isDockHovered
+          flatMode: root.flatDock
           magnificationDuration: root.magnificationDuration
           reduceMotion: root.reduceMotion
           targetScale: root.trashScale

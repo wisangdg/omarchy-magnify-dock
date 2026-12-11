@@ -85,9 +85,22 @@ Rectangle {
             to: settingRow.modelData.max
             stepSize: settingRow.modelData.step
             value: root.settings[settingRow.modelData.key]
+            // Magnification only applies to the macOS wave; flat mode ignores it.
+            enabled: settingRow.modelData.key !== "magnification" || root.settings.hoverEffect !== "flat"
             Accessible.name: settingRow.modelData.label
             onMoved: root.preferenceChanged(settingRow.modelData.key, value)
           }
+        }
+      }
+      Text { text: "Hover effect"; color: Commons.Color.foreground }
+      ComboBox {
+        objectName: "hoverEffect"
+        Layout.fillWidth: true
+        model: ["Magnify (macOS wave)", "Flat (grow hovered icon)"]
+        currentIndex: root.settings.hoverEffect === "flat" ? 1 : 0
+        Accessible.name: "Hover effect"
+        onActivated: function(index) {
+          root.preferenceChanged("hoverEffect", index === 1 ? "flat" : "magnify")
         }
       }
       Text { text: "Show running windows from"; color: Commons.Color.foreground }

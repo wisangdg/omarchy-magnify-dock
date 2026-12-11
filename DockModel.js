@@ -3,7 +3,7 @@
 var defaultSettings = {
   iconSize: 34, magnification: 1.6, spacing: 6, opacity: 0.76,
   revealDelay: 0, hideDelay: 220, windowScope: "all",
-  showWindowPreviews: true, showNotificationBadges: true
+  showWindowPreviews: true, showNotificationBadges: true, hoverEffect: "magnify"
 };
 
 function normalizeSettings(input) {
@@ -21,11 +21,18 @@ function normalizeSettings(input) {
   }
   result.windowScope = ["all", "monitor", "workspace"].indexOf(input.windowScope) >= 0
     ? input.windowScope : "all";
+  // "magnify" is the macOS pointer-coupled wave. "flat" keeps every icon at its
+  // resting size and only grows the hovered one, like the stock Omarchy dock.
+  result.hoverEffect = input.hoverEffect === "flat" ? "flat" : "magnify";
   // Booleans default to on: a missing key means an older config, not "off".
   result.showWindowPreviews = input.showWindowPreviews !== false;
   result.showNotificationBadges = input.showNotificationBadges !== false;
   return result;
 }
+
+// Scale a flat-mode icon grows to while hovered. Matches the stock Omarchy
+// dock's 1.15 hover bump so the flat option reads as the familiar dock.
+var flatHoverScale = 1.15;
 
 // Notification counts are keyed by the app display name recorded by the
 // notification service. Match those keys against a dock item's name and id so

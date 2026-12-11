@@ -667,6 +667,13 @@ assert.equal(model.normalizeSettings({ showWindowPreviews: false }).showWindowPr
 assert.equal(model.normalizeSettings({ showNotificationBadges: false }).showNotificationBadges, false);
 assert.equal(model.normalizeSettings({ iconSize: 40 }).showNotificationBadges, true);
 
+// Hover effect: magnify is the macOS wave (default), flat keeps the dock still.
+assert.equal(model.normalizeSettings(null).hoverEffect, "magnify");
+assert.equal(model.normalizeSettings({ hoverEffect: "flat" }).hoverEffect, "flat");
+assert.equal(model.normalizeSettings({ hoverEffect: "bogus" }).hoverEffect, "magnify");
+assert.equal(model.normalizeSettings({ hoverEffect: "flat", magnification: 2 }).magnification, 2);
+assert.equal(model.flatHoverScale, 1.15);
+
 // Badges match a notification's app name against both name and id, without
 // double counting the same app reported under two keys.
 const notifCounts = { Thunderbird: 2, "org.mozilla.Thunderbird": 1, espanso: 4 };
