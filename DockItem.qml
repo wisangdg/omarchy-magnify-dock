@@ -216,14 +216,62 @@ Item {
     }
 
     // App Icon Image
+    // Measure the artwork once per source. Keep the hit area and badges fixed.
+    Canvas {
+      id: boundsProbe
+      width: 64
+      height: 64
+      opacity: 0
+      property real factor: 1
+      property string pending: ""
+      function measure() {
+        if (!available) return
+        if (pending) unloadImage(pending)
+        factor = 1
+        pending = iconImage.status === Image.Ready ? String(iconImage.source) : ""
+        if (pending) {
+          loadImage(pending, Qt.size(width, height))
+          if (isImageLoaded(pending)) inspectIcon()
+        }
+      }
+      Component.onCompleted: measure()
+      onImageLoaded: inspectIcon()
+      onAvailableChanged: if (available) measure()
+      function inspectIcon() {
+        if (!available) return
+        if (!pending || !isImageLoaded(pending)) return
+        const ctx = getContext("2d")
+        ctx.clearRect(0, 0, width, height)
+        ctx.drawImage(pending, 0, 0, width, height)
+        const pixels = ctx.getImageData(0, 0, width, height).data
+        let left = width, right = -1, top = height, bottom = -1
+        for (let y = 0; y < height; ++y) {
+          for (let x = 0; x < width; ++x) {
+            if (pixels[4 * (y * width + x) + 3] < 96) continue
+            left = Math.min(left, x)
+            right = Math.max(right, x)
+            top = Math.min(top, y)
+            bottom = Math.max(bottom, y)
+          }
+        }
+        // Aim for 60 of 64 pixels, ignoring soft shadows and limiting zoom.
+        const span = Math.max(right - left + 1, bottom - top + 1)
+        factor = span > 0 ? Math.min(1.4, 60 / span) : 1
+        unloadImage(pending)
+        pending = ""
+      }
+    }
+
     Image {
       id: iconImage
+      scale: status === Image.Ready ? boundsProbe.factor : 1
       anchors.fill: parent
       fillMode: Image.PreserveAspectFit
       source: (root.iconLoadFailed && root.fallbackIcon)
         ? root.resolveIcon(root.fallbackIcon)
         : root.resolveIcon(root.appIcon)
       onStatusChanged: {
+        Qt.callLater(boundsProbe.measure)
         // A missing bundled asset drops through to the themed icon once; an
         // error on that fallback just leaves the letter glyph in place.
         if (status === Image.Error && !root.iconLoadFailed && root.fallbackIcon)
