@@ -1,11 +1,7 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Effects
 import Quickshell
-import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
-import qs.Ui
 import "DockModel.js" as DockModel
 
 Item {
@@ -215,31 +211,53 @@ Item {
       z: -1
     }
 
-    // App Icon Image
-    // Measure the artwork once per source. Keep the hit area and badges fixed.
+    // Keep the last good measurement across reloads of the same artwork.
+    // The full URL includes Omarchy's theme revision.
     Canvas {
       id: boundsProbe
       width: 64
       height: 64
       opacity: 0
+      readonly property string sourceKey: available && iconImage.status === Image.Ready
+        ? String(iconImage.source) : ""
+      property string measuredKey: ""
       property real factor: 1
+      property bool retried: false
       property string pending: ""
-      function measure() {
-        if (!available) return
+
+      onSourceKeyChanged: {
+        retry.stop()
         if (pending) unloadImage(pending)
-        factor = 1
-        pending = iconImage.status === Image.Ready ? String(iconImage.source) : ""
-        if (pending) {
-          loadImage(pending, Qt.size(width, height))
-          if (isImageLoaded(pending)) inspectIcon()
+        pending = ""
+        retried = false
+        if (sourceKey && sourceKey !== measuredKey)
+          boundsProbe.startMeasurement()
+      }
+
+      function startMeasurement() {
+        pending = sourceKey
+        if (!retried) retry.start()
+        loadImage(pending, Qt.size(width, height))
+        // A cached image can be ready without an imageLoaded signal.
+        if (pending && isImageLoaded(pending)) boundsProbe.readBounds()
+      }
+
+      // The timer belongs to this delegate, so removing an app also cancels
+      // any outstanding retry. Never keep retrying an unreadable icon.
+      Timer {
+        id: retry
+        interval: 500
+        onTriggered: {
+          if (!boundsProbe.pending || boundsProbe.retried) return
+          boundsProbe.retried = true
+          boundsProbe.unloadImage(boundsProbe.pending)
+          boundsProbe.startMeasurement()
         }
       }
-      Component.onCompleted: measure()
-      onImageLoaded: inspectIcon()
-      onAvailableChanged: if (available) measure()
-      function inspectIcon() {
-        if (!available) return
-        if (!pending || !isImageLoaded(pending)) return
+
+      onImageLoaded: boundsProbe.readBounds()
+      function readBounds() {
+        if (!pending || pending !== sourceKey || !isImageLoaded(pending)) return
         const ctx = getContext("2d")
         ctx.clearRect(0, 0, width, height)
         ctx.drawImage(pending, 0, 0, width, height)
@@ -256,7 +274,12 @@ Item {
         }
         // Aim for 60 of 64 pixels, ignoring soft shadows and limiting zoom.
         const span = Math.max(right - left + 1, bottom - top + 1)
-        factor = span > 0 ? Math.min(1.4, 60 / span) : 1
+        if (span === 0 && !retried) return
+        retry.stop()
+        if (span) {
+          factor = Math.min(1.4, 60 / span)
+          measuredKey = pending
+        }
         unloadImage(pending)
         pending = ""
       }
@@ -264,14 +287,14 @@ Item {
 
     Image {
       id: iconImage
-      scale: status === Image.Ready ? boundsProbe.factor : 1
+      objectName: "dockIcon"
+      scale: status === Image.Ready && String(source) === boundsProbe.measuredKey ? boundsProbe.factor : 1
       anchors.fill: parent
       fillMode: Image.PreserveAspectFit
       source: (root.iconLoadFailed && root.fallbackIcon)
         ? root.resolveIcon(root.fallbackIcon)
         : root.resolveIcon(root.appIcon)
       onStatusChanged: {
-        Qt.callLater(boundsProbe.measure)
         // A missing bundled asset drops through to the themed icon once; an
         // error on that fallback just leaves the letter glyph in place.
         if (status === Image.Error && !root.iconLoadFailed && root.fallbackIcon)
