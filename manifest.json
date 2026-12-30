@@ -5,7 +5,7 @@
   "version": "1.10.0",
   "author": "wdg",
   "license": "MIT",
-  "description": "Authentic macOS-style floating dock for Omarchy featuring pointer-coupled magnification wave, launch bounce animation, drag-and-drop reordering, window previews, notification badges, auto-hide, and tap-Super search of apps and windows.",
+  "description": "Authentic macOS-style floating dock for Omarchy featuring pointer-coupled magnification wave, launch bounce animation, drag-and-drop reordering, window previews, notification badges, auto-hide, and tap-Super search for windows, apps, files and calculations.",
   "kinds": [
     "panel"
   ],

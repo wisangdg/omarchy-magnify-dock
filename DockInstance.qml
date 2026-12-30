@@ -96,6 +96,11 @@ Item {
   readonly property bool searchOpen: !!root.launcher && !!root.dockScreen
     && root.launcher.searchScreen === root.dockScreen.name
   property string searchQuery: ""
+  readonly property string searchMode: DockSearch.mode(root.searchQuery)
+  readonly property string fileTerm: root.searchOpen && root.searchMode === "files"
+    ? root.searchQuery.slice(1) : ""
+  property bool filePending: false
+  property bool fileFailed: false
   property var searchItems: []
   property var searchResults: []
   property int searchIndex: 0
@@ -131,6 +136,40 @@ Item {
     if (root.launcher) root.launcher.closeSearch()
   }
 
+  // Wait for typing to pause. Never publish the previous query after an edit.
+  onFileTermChanged: {
+    fileDelay.stop()
+    fileFailed = false
+    filePending = root.fileTerm.trim() !== ""
+    if (fileScan.running) fileScan.running = false
+    if (filePending) fileDelay.restart()
+  }
+
+  Timer {
+    id: fileDelay
+    interval: 120
+    onTriggered: {
+      if (!root.fileTerm) return
+      if (fileScan.running) { restart(); return }
+      fileScan.term = root.fileTerm
+      fileScan.exec(DockSearch.fileCommand(fileScan.term.trim(), fileScan.home))
+    }
+  }
+
+  Process {
+    id: fileScan
+    readonly property string home: Quickshell.env("HOME")
+    property string term: ""
+    stdout: StdioCollector { id: fileOutput }
+    onExited: function(exitCode, exitStatus) {
+      if (fileDelay.running || !root.fileTerm || term !== root.fileTerm) return
+      root.filePending = false
+      root.fileFailed = exitCode !== 0
+      root.searchResults = root.fileFailed ? [] : DockSearch.fileResults(fileOutput.text, term.trim(), home)
+      root.searchIndex = 0
+    }
+  }
+
   // Search covers every window, whatever the dock's window scope shows.
   function buildSearchItems() {
     var all = []
@@ -148,6 +187,15 @@ Item {
   // keepSelection: the list changed under the user (a retitle, a new window),
   // so keep the same result, or the nearest row if it disappeared.
   function refreshSearch(keepSelection) {
+    var mode = DockSearch.mode(root.searchQuery)
+    if (mode !== "apps") {
+      if (keepSelection) return // A window changed while using another mode.
+      root.searchResults = mode === "calc" ? DockSearch.calculatorResults(root.searchQuery.slice(1)) : []
+      root.searchMatchKeys = ({})
+      root.searchIndex = 0
+      root.updateMagnification()
+      return
+    }
     var previous = keepSelection ? root.searchResults[root.searchIndex] : null
     var results = DockSearch.buildResults({
       query: root.searchQuery,
@@ -187,6 +235,7 @@ Item {
   }
 
   function activateSearch(index, newInstance) {
+    if (!root.searchResults[index] && (root.searchMode === "files" || root.searchMode === "calc")) return
     root.pendingSearchActivation = {
       result: index >= 0 ? root.searchResults[index] : null,
       newInstance: newInstance,
@@ -205,6 +254,14 @@ Item {
     var result = request.result
     if (!result) {
       Util.execDetached("omarchy-menu toggle apps")
+      return
+    }
+    if (result.kind === "file") {
+      Quickshell.execDetached(["xdg-open", result.path])
+      return
+    }
+    if (result.kind === "calc") {
+      Quickshell.execDetached(["wl-copy", "--", result.name])
       return
     }
     var item = result.item || {
@@ -1787,17 +1844,6 @@ Item {
       border.color: Util.alpha(Commons.Color.foreground, 0.16)
       border.width: 1
 
-      // Top Specular Highlight for 3D glass effect
-      Rectangle {
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.margins: 1
-        height: 1
-        radius: 18
-        color: Util.alpha("#ffffff", 0.16)
-      }
-
       // Right-click on empty dock capsule space opens Dock Settings (macOS behavior)
       MouseArea {
         anchors.fill: parent
@@ -2220,6 +2266,8 @@ Item {
       // Just above the tallest magnified icon.
       anchors.bottomMargin: root.capsuleHeight + Math.ceil(root.iconPixelSize * (root.maxMagnification - 1.0)) + 20
       query: root.searchQuery
+      filePending: root.filePending
+      fileFailed: root.fileFailed
       results: root.searchResults
       currentIndex: root.searchIndex
       maxHeight: Math.max(200, searchOverlay.height - dockPanel.height - 80)

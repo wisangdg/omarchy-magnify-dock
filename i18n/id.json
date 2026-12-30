@@ -1,0 +1,12 @@
+{
+  "search.hint": "Aplikasi & jendela   / Berkas   = Kalkulator",
+  "files.hint": "Ketik nama berkas atau folder di direktori utama",
+  "files.pending": "Mencari…",
+  "files.none": "Berkas atau folder tidak ditemukan",
+  "files.failed": "Pencarian gagal. Pastikan fd terpasang.",
+  "files.keys": "↵ buka    ↑↓/Tab pilih    Esc hapus",
+  "calc.example": "Coba =(12 + 3) * 4",
+  "calc.invalid": "Masukkan perhitungan yang valid",
+  "calc.copy": "Salin",
+  "calc.keys": "↵ salin hasil    Esc hapus"
+}

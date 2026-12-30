@@ -1,0 +1,12 @@
+{
+  "search.hint": "Apps and windows   / Files   = Calculator",
+  "files.hint": "Type a file or folder name to search in Home",
+  "files.pending": "Searching…",
+  "files.none": "No matching files or folders",
+  "files.failed": "Search failed. Check that fd is installed.",
+  "files.keys": "↵ open    ↑↓/Tab select    Esc clear",
+  "calc.example": "Try =(12 + 3) * 4",
+  "calc.invalid": "Enter a valid calculation",
+  "calc.copy": "Copy",
+  "calc.keys": "↵ copy result    Esc clear"
+}

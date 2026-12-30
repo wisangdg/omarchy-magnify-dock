@@ -93,6 +93,16 @@ omarchy plugin remove wdg.dock --yes
 
 ### ⌨️ Keyboard Search
 
+- Type `/report` to find files and folders by name under your home directory.
+  Use `/Downloads/report` to match part of a path. Press Enter to open the
+  selection with the default app. Requires `fd` (respects hidden and ignored
+  files) and `xdg-open`.
+- Type `=(12 + 3) * 4` to calculate. Press Enter to copy the answer with
+  `wl-copy`. Supports `+ - * / ^`, parentheses and decimal points or commas.
+  The calculator is adapted from [Wheely](https://github.com/Xpond/wheely)
+  under the [MIT license](LICENSE.wheely). No Wheely installation is required.
+- Press Esc to clear either mode and return to apps and windows.
+
 Tap Super on its own (or press `SUPER + CTRL + /`) to open the search on the
 focused monitor. Results are ordered for switching first:
 

@@ -158,3 +158,86 @@ function matchedKeys(results) {
   }
   return keys;
 }
+
+function mode(query) {
+  return query[0] === "/" ? "files" : query[0] === "=" ? "calc" : "apps";
+}
+
+function fileCommand(term, home) {
+  var args = ["timeout", "5", "fd", "-0", "-i", "-F", "-t", "f", "-t", "d",
+              "-j", "3", "--max-results", "300", "--color", "never"];
+  if (term.includes("/")) args.push("--full-path");
+  return args.concat(["--", term, home]);
+}
+
+function fileResults(output, term, home) {
+  var matches = [];
+  for (var raw of output.split("\0")) {
+    if (!raw.startsWith(home + "/")) continue;
+    var folder = raw.endsWith("/");
+    var path = folder ? raw.slice(0, -1) : raw;
+    var slash = path.lastIndexOf("/");
+    var name = path.slice(slash + 1);
+    matches.push({ kind: "file", name: name, path: path,
+      subtitle: "~" + path.slice(home.length, slash),
+      icon: folder ? "folder" : "text-x-generic",
+      score: textScore(term, name) });
+  }
+  matches.sort(function(a, b) {
+    return b.score - a.score || a.path.length - b.path.length || a.path.localeCompare(b.path);
+  });
+  return matches.slice(0, maxResults);
+}
+
+// Adapted from Xpond/wheely 0.8.0, plugins/xpo.wheel/Calc.js (MIT, see LICENSE.wheely).
+
+// PEMDAS over + - * / ^ and parentheses. A stray, missing or foreign token means no
+// answer yet, so a half-typed sum shows nothing rather than a wrong number.
+function evaluate(text) {
+  var tokens = String(text).match(/\d+\.?\d*|\.\d+|\S/g) || []
+  var i = 0, ok = true
+  function sum() {
+    var v = product()
+    while (tokens[i] === "+" || tokens[i] === "-")
+      v = tokens[i++] === "+" ? v + product() : v - product()
+    return v
+  }
+  function product() {
+    var v = power()
+    while (tokens[i] === "*" || tokens[i] === "/")
+      v = tokens[i++] === "*" ? v * power() : v / power()
+    return v
+  }
+  // As on paper: -2^2 is -4, and 2^3^2 is 2^9.
+  function power() {
+    if (tokens[i] === "-" || tokens[i] === "+") return tokens[i++] === "-" ? -power() : power()
+    var v = atom()
+    if (tokens[i] !== "^") return v
+    i++
+    return Math.pow(v, power())
+  }
+  // A flag rather than NaN: Math.pow(NaN, 0) is 1.
+  function atom() {
+    var t = tokens[i++]
+    if (t !== "(") {
+      ok = ok && /\d/.test(t)
+      return parseFloat(t)
+    }
+    var v = sum()
+    ok = ok && tokens[i++] === ")"
+    return v
+  }
+  var v = sum()
+  return ok && i === tokens.length ? v : NaN
+}
+
+// Fifteen significant digits also drop float noise: 0.1+0.2 is 0.3.
+function calculatorResults(text) {
+  // Keep pasted expressions within a safe recursion depth for the shell.
+  if (text.length > 256) return []
+  text = text.replace(/,/g, ".").replace(/×/g, "*").replace(/÷/g, "/").replace(/−/g, "-")
+  var v = evaluate(text)
+  if (!isFinite(v)) return []
+  var answer = String(Number(v.toPrecision(15)))
+  return [{ kind: "calc", name: answer, icon: "accessories-calculator" }]
+}

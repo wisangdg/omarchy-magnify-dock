@@ -4,13 +4,18 @@ import QtQuick.Layouts
 import Quickshell
 import qs.Commons
 import qs.Commons as Commons
+import "DockSearch.js" as DockSearch
 
 // Results card for the dock's keyboard search. Key input is handled by the
 // dock surface (this popup never holds keyboard focus); the card only mirrors
 // the query and reports pointer picks.
 Rectangle {
   id: root
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
   property string query: ""
+  readonly property string mode: DockSearch.mode(root.query)
+  property bool filePending: false
+  property bool fileFailed: false
   property var results: []
   property int currentIndex: 0
   property real maxHeight: 520
@@ -70,7 +75,7 @@ Rectangle {
     spacing: 10
 
     Text {
-      text: "󰍉"
+      text: root.mode === "files" ? "󰉋" : root.mode === "calc" ? "󰃬" : "󰍉"
       color: Commons.Color.accent
       font.family: Style.font.family
       font.pixelSize: 18
@@ -84,7 +89,7 @@ Rectangle {
         id: queryLabel
         anchors.verticalCenter: parent.verticalCenter
         width: Math.min(implicitWidth, parent.width - 4)
-        text: root.query.length > 0 ? root.query : "Search apps and windows"
+        text: root.query.length > 0 ? root.query : strings.t("search.hint")
         textFormat: Text.PlainText
         elide: Text.ElideLeft
         color: root.query.length > 0 ? Commons.Color.foreground : Util.alpha(Commons.Color.foreground, 0.45)
@@ -187,6 +192,7 @@ Rectangle {
         Text {
           text: row.modelData.kind === "window"
             ? (row.modelData.active ? "Focused" : "Running")
+            : row.modelData.kind === "calc" ? strings.t("calc.copy")
             : row.modelData.kind === "app" ? "Pinned" : "Open"
           textFormat: Text.PlainText
           color: row.modelData.kind === "window" ? Commons.Color.accent : Util.alpha(Commons.Color.foreground, 0.5)
@@ -221,7 +227,15 @@ Rectangle {
       anchors.verticalCenter: parent.verticalCenter
       anchors.left: parent.left
       anchors.leftMargin: 14
-      text: "No match. Enter opens the app launcher."
+      anchors.right: parent.right
+      anchors.rightMargin: 14
+      elide: Text.ElideRight
+      text: root.mode === "calc"
+        ? strings.t(root.query.slice(1).trim() ? "calc.invalid" : "calc.example")
+        : root.mode === "files"
+          ? strings.t(!root.query.slice(1).trim() ? "files.hint" : root.filePending
+            ? "files.pending" : root.fileFailed ? "files.failed" : "files.none")
+          : "No match. Enter opens the app launcher."
       textFormat: Text.PlainText
       color: Util.alpha(Commons.Color.foreground, 0.7)
       font.family: Style.font.family
@@ -231,6 +245,7 @@ Rectangle {
     MouseArea {
       anchors.fill: parent
       cursorShape: Qt.PointingHandCursor
+      enabled: root.mode === "apps"
       onClicked: root.activated(-1, false)
     }
   }
@@ -242,7 +257,9 @@ Rectangle {
     height: 22
     verticalAlignment: Text.AlignVCenter
     horizontalAlignment: Text.AlignHCenter
-    text: "↵ open  ⇧↵ new  ↑↓/Tab select  "
+    text: root.mode === "calc" ? strings.t("calc.keys")
+      : root.mode === "files" ? strings.t("files.keys")
+      : "↵ open  ⇧↵ new  ↑↓/Tab select  "
       + (root.query.length === 0 ? "Del/⌫" : "Del") + " close window  Esc dismiss"
     textFormat: Text.PlainText
     color: Util.alpha(Commons.Color.foreground, 0.45)

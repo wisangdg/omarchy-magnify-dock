@@ -69,4 +69,22 @@ TestCase {
     mouseMove(card, 50, 137)
     tryCompare(card, "currentIndex", 7)
   }
+
+  function test_prefixModes() {
+    var card = createTemporaryObject(searchComponent, testCase)
+    verify(card)
+    activationSpy.target = card
+    activationSpy.clear()
+    for (var prefix of ["/", "="]) {
+      card.query = prefix
+      compare(card.mode, prefix === "/" ? "files" : "calc")
+      waitForRendering(card)
+      mouseClick(card, 50, 85)
+      compare(activationSpy.count, 0)
+    }
+    card.query = ""
+    compare(card.mode, "apps")
+    mouseClick(card, 50, 85)
+    compare(activationSpy.count, 1)
+  }
 }

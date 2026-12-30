@@ -129,3 +129,48 @@ assert.equal(root.searchIndex, 1, "removing the selected window stays on the nea
 assert.equal(root.searchResults[root.searchIndex].window, browser);
 
 console.log("PASS: search ranking, desktop IDs, selection after removal, and focus handoff.");
+
+// Prefix modes share the existing activation path but never fall back to the app grid.
+assert.equal(search.mode("app/name"), "apps");
+assert.equal(search.mode("/"), "files");
+assert.equal(search.mode("="), "calc");
+for (const [input, answer] of [["(12 + 3) * 4", "60"], ["0,1+0.2", "0.3"],
+    ["2^3^2", "512"], ["-2^2", "-4"], ["6×9÷2", "27"]]) {
+  assert.equal(search.calculatorResults(input)[0].name, answer);
+}
+for (const input of ["", "2+", "1/0", "4^", "bad()", "(".repeat(1000)]) {
+  assert.equal(search.calculatorResults(input).length, 0);
+}
+const home = "/home/test";
+const files = search.fileResults([
+  home + "/notes/report.txt", home + "/reports/", home + "/report",
+  home + "/<b>report</b>\n$(name).txt", ""
+].join("\0"), "report", home);
+assert.equal(files[0].name, "report");
+assert.equal(files[1].icon, "folder");
+assert.equal(files[2].subtitle, "~/notes");
+assert.equal(files[3].path, home + "/<b>report</b>\n$(name).txt");
+assert.deepEqual(Array.from(search.fileCommand("--help", home).slice(-3)), ["--", "--help", home]);
+assert(search.fileCommand("folder/file", home).includes("--full-path"));
+assert.equal(search.fileResults("", "report", home).length, 0);
+
+const commands = [];
+const finishTool = searchHandler("finishSearchActivation", ["root", "searchOverlay", "Quickshell"]);
+for (const [result, command] of [[files[3], ["xdg-open", files[3].path]],
+    [search.calculatorResults("-3")[0], ["wl-copy", "--", "-3"]]]) {
+  root.searchMode = result.kind === "calc" ? "calc" : "files";
+  root.searchQuery = result.kind === "calc" ? "=-3" : "/report";
+  root.launcher.searchScreen = "DP-1";
+  root.pendingSearchActivation = null;
+  root.searchResults = [];
+  activate(root, topLevels, {}, -1, false);
+  assert.equal(root.launcher.searchScreen, "DP-1");
+  assert.equal(root.pendingSearchActivation, null);
+  root.searchResults = [result];
+  refresh(root, search, model, {}, true);
+  assert.equal(root.searchResults[0], result, "window updates leave tools alone");
+  root.finishSearchActivation = () => finishTool(root, overlay, { execDetached(cmd) { commands.push(cmd); } });
+  activate(root, topLevels, { callLater(fn) { fn(); } }, 0, true);
+  assert.deepEqual(commands.shift(), command);
+}
+console.log("PASS: dock prefix modes, calculator, file ranking, and tool activation.");
